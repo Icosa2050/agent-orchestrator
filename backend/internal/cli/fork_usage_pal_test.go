@@ -269,3 +269,45 @@ func TestForkPALDedupeFleetUsesReadingFromHostWithoutLedger(t *testing.T) {
 		t.Fatalf("key %+v periods %+v", k, k.Periods)
 	}
 }
+
+// Regression (review): a historical fleet window with the key reading on one
+// host and the calls on another reconciles the calls after the window.
+func TestForkPALDedupeFleetHistoricalWindow(t *testing.T) {
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	month := filepath.Join(dir, "2026-11")
+	if err := os.MkdirAll(month, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"v":1,"ts_end":"2026-11-26T09:00:00Z","generation_id":"g","key_id":"aaaaaaaaaaaa","model":"m","client":"codex","cost_usd":2}` + "\n"
+	if err := os.WriteFile(filepath.Join(month, "h.jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := palledger.Window{Since: time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), Until: time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), TimeZone: "UTC", Resolution: "day"}
+	clock := func() time.Time { return now }
+	ledgerHost := &palledger.Reader{Enabled: func() bool { return true }, Dir: func() (string, error) { return dir, nil }, Now: clock}
+	readerHost := &palledger.Reader{Enabled: func() bool { return true }, Dir: func() (string, error) { return filepath.Join(dir, "absent"), nil }, Now: clock}
+	weekly := json.Number("3")
+	b, err := ledgerHost.Report(w, "", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := readerHost.Report(w, "", []palledger.KeyReading{{KeyID: "aaaaaaaaaaaa", FetchedAt: now, UsageWeekly: &weekly}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ext := forkReportExt{Since: w.Since, Until: w.Until, TimeZone: "UTC", Resolution: "day"}
+	ra, rb := &forkExtRead{host: "mac", ext: ext}, &forkExtRead{host: "studio", ext: ext}
+	ra.ext.PAL, rb.ext.PAL = &a, &b
+	fleet := forkPALDedupeFleet([]*forkExtRead{ra, rb}, "")
+	if fleet == nil || len(fleet.Reconciliation.Keys) != 1 {
+		t.Fatalf("fleet %+v", fleet)
+	}
+	week := fleet.Reconciliation.Keys[0].Periods[1]
+	if week.Period != "week" || *week.CoveredNanos != 2e9 || *week.UncoveredNanos != 1e9 || week.LedgerPartial {
+		t.Fatalf("week %+v", week)
+	}
+	if rb.ext.PAL.Totals.Events != 0 {
+		t.Fatalf("post-window call in rows: %+v", rb.ext.PAL.Totals)
+	}
+}

@@ -50,8 +50,15 @@ func (r *Reader) Report(w Window, projectID string, readings []KeyReading, withC
 		// The fleet merge reconciles every host's calls against any host's
 		// reading of the key: send this week's and month's calls even when
 		// this host holds no reading.
-		if f := ReconcileFrom(KeyReading{FetchedAt: r.now()}); f.Before(from) {
+		// The scan runs through now as well, whatever the window: a
+		// historical window must not cut off the calls another host's
+		// current reading covers. Rows still use the window only.
+		now := r.now()
+		if f := ReconcileFrom(KeyReading{FetchedAt: now}); f.Before(from) {
 			from = f
+		}
+		if end := now.Add(time.Nanosecond); end.After(until) {
+			until = end
 		}
 	}
 	for _, k := range readings {

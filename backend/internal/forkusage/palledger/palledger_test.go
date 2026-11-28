@@ -334,7 +334,7 @@ func TestReaderWithCallsScansReconcileRange(t *testing.T) {
 
 func TestReconcileWithinMarksPartialPeriods(t *testing.T) {
 	fetched := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	rec := ReconcileWithin(nil, []KeyReading{{KeyID: keyA, FetchedAt: fetched, UsageMonthly: num("1")}}, time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
+	rec := ReconcileWithin(nil, []KeyReading{{KeyID: keyA, FetchedAt: fetched, UsageMonthly: num("1")}}, time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), time.Time{})
 	got := map[string]bool{}
 	for _, p := range rec.Keys[0].Periods {
 		got[p.Period] = p.LedgerPartial
@@ -365,6 +365,40 @@ func TestNormalizeClientMirrorsPAL(t *testing.T) {
 		"codex": ClientCodex, "codex-cli": ClientCodex, "": ClientUnknown, "cursor": ClientUnknown} {
 		if got := normalizeClient(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A historical fleet window (offset) still scans through now: calls after
+// the window reach the fleet reconciliation, rows keep the window. A scan
+// that ended before a reading marks its periods partial.
+func TestReaderWithCallsScansThroughNow(t *testing.T) {
+	dir := t.TempDir()
+	writeLedger(t, dir, "2026-11", "h.jsonl", strings.Join([]string{
+		ledgerLine(t, rec{"generation_id": "in-window", "ts_end": "2026-11-20T09:00:00.000Z"}),
+		ledgerLine(t, rec{"generation_id": "after-window", "ts_end": "2026-11-27T09:00:00.000Z", "cost_usd": 0.5}),
+	}, "\n")+"\n")
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	r := &Reader{Enabled: func() bool { return true }, Dir: func() (string, error) { return dir, nil }, Now: func() time.Time { return now }}
+	w := window("2026-11-15T00:00:00Z", "2026-11-22T00:00:00Z") // --days 7 --offset 1
+	rep, err := r.Report(w, "", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Calls) != 2 || rep.Totals.Events != 1 || rep.Scan.Until.Before(now) {
+		t.Fatalf("calls %d window events %d until %v", len(rep.Calls), rep.Totals.Events, rep.Scan.Until)
+	}
+	// Reconciled on another host's reading (fleet): the post-window call counts.
+	recon := ReconcileWithin(rep.Calls, []KeyReading{{KeyID: keyA, FetchedAt: now, UsageWeekly: num("0.5")}}, rep.Scan.From, rep.Scan.Until)
+	week := recon.Keys[0].Periods[1]
+	if week.LedgerCostNanos != 500_000_000 || *week.UncoveredNanos != 0 || week.LedgerPartial {
+		t.Fatalf("week %+v", week)
+	}
+	// A host whose scan ended before the reading makes the periods partial.
+	recon = ReconcileWithin(nil, []KeyReading{{KeyID: keyA, FetchedAt: now, UsageWeekly: num("0.5")}}, time.Time{}, w.Until)
+	for _, p := range recon.Keys[0].Periods {
+		if !p.LedgerPartial {
+			t.Fatalf("%s not partial", p.Period)
 		}
 	}
 }

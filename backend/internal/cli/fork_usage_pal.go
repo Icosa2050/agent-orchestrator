@@ -146,7 +146,7 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 	seen := map[[2]string]bool{}
 	var all []palledger.Call
 	var readings []palledger.KeyReading
-	var ledgerFrom time.Time
+	var ledgerFrom, ledgerUntil time.Time
 	for _, rd := range reads {
 		if rd == nil || rd.ext.PAL == nil {
 			continue
@@ -158,8 +158,13 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 		if pal.Status != palledger.StatusOK {
 			continue
 		}
-		if pal.Scan != nil && pal.Scan.From.After(ledgerFrom) {
-			ledgerFrom = pal.Scan.From
+		if pal.Scan != nil {
+			if pal.Scan.From.After(ledgerFrom) {
+				ledgerFrom = pal.Scan.From
+			}
+			if ledgerUntil.IsZero() || pal.Scan.Until.Before(ledgerUntil) {
+				ledgerUntil = pal.Scan.Until
+			}
 		}
 		var kept []palledger.Call
 		var dups int64
@@ -210,9 +215,10 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 	if agg, err := palledger.Aggregate(all, w, projectID); err == nil {
 		fleet.Totals = agg.Totals
 	}
-	// A reading older than some host's scan start reconciles periods that
-	// host's ledger was not read back to: those periods are ledgerPartial.
-	fleet.Reconciliation = palledger.ReconcileWithin(all, readings, ledgerFrom)
+	// A period some host's ledger was not scanned over (it started before
+	// that host's scan, or its reading is not before the scan's end) is
+	// ledgerPartial.
+	fleet.Reconciliation = palledger.ReconcileWithin(all, readings, ledgerFrom, ledgerUntil)
 	return fleet
 }
 

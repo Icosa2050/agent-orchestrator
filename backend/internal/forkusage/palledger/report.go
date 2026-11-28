@@ -363,9 +363,9 @@ type ReconPeriod struct {
 	CoveredNanos          *int64 `json:"coveredNanos"`
 	UncoveredNanos        *int64 `json:"uncoveredNanos"`
 	LedgerExceedsKeyNanos int64  `json:"ledgerExceedsKeyNanos"`
-	// LedgerPartial: some ledger read here was not scanned back to the
-	// period start (fleet: a host's scan began later), so ledgerCostNanos
-	// may be low and uncoveredNanos high.
+	// LedgerPartial: some ledger read here was not scanned over the whole
+	// period up to the reading (fleet: a host's scan began later or ended
+	// earlier), so ledgerCostNanos may be low and uncoveredNanos high.
 	LedgerPartial bool `json:"ledgerPartial,omitempty"`
 }
 
@@ -435,13 +435,14 @@ func usdNanos(n *json.Number) *int64 {
 // one key). Keys that only the ledger knows are listed with status
 // no-key-reading and no periods.
 func Reconcile(calls []Call, readings []KeyReading) Reconciliation {
-	return ReconcileWithin(calls, readings, time.Time{})
+	return ReconcileWithin(calls, readings, time.Time{}, time.Time{})
 }
 
-// ReconcileWithin is Reconcile for ledgers scanned only from ledgerFrom:
-// periods starting earlier are marked ledgerPartial. A zero ledgerFrom means
-// the ledgers cover every period.
-func ReconcileWithin(calls []Call, readings []KeyReading, ledgerFrom time.Time) Reconciliation {
+// ReconcileWithin is Reconcile for ledgers scanned only over
+// [ledgerFrom, ledgerUntil): periods starting before ledgerFrom, or whose
+// reading is not before ledgerUntil, are marked ledgerPartial. Zero values
+// mean no bound.
+func ReconcileWithin(calls []Call, readings []KeyReading, ledgerFrom, ledgerUntil time.Time) Reconciliation {
 	rec := Reconciliation{Rule: ReconcileRule, Keys: []KeyRecon{}}
 	type agg struct {
 		reading *KeyReading
@@ -493,7 +494,7 @@ func ReconcileWithin(calls []Call, readings []KeyReading, ledgerFrom time.Time) 
 			for i, p := range periods(at) {
 				usd := [3]*json.Number{r.UsageDaily, r.UsageWeekly, r.UsageMonthly}[i]
 				rp := ReconPeriod{Period: p.Name, From: p.From, Until: p.To, KeyUsageUSD: usd, KeyUsageNanos: usdNanos(usd),
-					LedgerPartial: p.From.Before(ledgerFrom)}
+					LedgerPartial: p.From.Before(ledgerFrom) || (!ledgerUntil.IsZero() && !p.To.Before(ledgerUntil))}
 				for _, c := range calls {
 					if c.KeyID != id || c.EndedAt.Before(p.From) || c.EndedAt.After(p.To) {
 						continue

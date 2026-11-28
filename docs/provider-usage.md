@@ -156,8 +156,8 @@ never spread over sessions. `ext.pal` (schema 1) carries:
   `ledgerCostMissingCalls`, `coveredNanos` = min(ledger, key),
   `uncoveredNanos` = key minus covered (spend the ledgers read here do not
   explain: other hosts, other tools), `ledgerExceedsKeyNanos` and
-  `ledgerPartial` (fleet: a host's ledger was not scanned back to the period
-  start, so the ledger side may be low). Other keys
+  `ledgerPartial` (fleet: a host's ledger was not scanned over the whole
+  period up to the reading, so the ledger side may be low). Other keys
   (a rotated key, another machine group's key) are `no-key-reading` with no
   periods. The reading is the one provider polling holds (`ao usage limits`
   refreshes it when `openrouter` polling is on); its age does not matter,
@@ -165,8 +165,9 @@ never spread over sessions. `ext.pal` (schema 1) carries:
   views of the key's spend, never added to the PAL rows.
 
 `--fleet` asks each host for its calls (`palCalls=1`; each host then scans
-back to the start of the current UTC week and month even without a key
-reading of its own), de-duplicates them by
+from the start of the current UTC week and month through now, whatever the
+report window and even without a key reading of its own; rows still use the
+window only), de-duplicates them by
 `(keyId, generationId)` in host order (a shared ledger directory counts once;
 each host's `ext.pal.fleetDuplicates`), rebuilds each host's PAL rows from
 the calls it keeps, and adds a top-level `pal`: `hosts`, `duplicates`,
