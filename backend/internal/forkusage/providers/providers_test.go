@@ -306,7 +306,7 @@ func TestProvidersRoutesRefuseLANWrites(t *testing.T) {
 		t.Fatalf("LAN enable: %d %s", rec.Code, rec.Body)
 	}
 	for body, want := range map[string]int{
-		`{"provider":"pal","enabled":true}`:      http.StatusBadRequest,
+		`{"provider":"bogus","enabled":true}`:    http.StatusBadRequest,
 		`{"provider":"deepseek"}`:                http.StatusBadRequest,
 		`{"provider":"deepseek","enabled":true}`: http.StatusOK,
 	} {
@@ -351,8 +351,8 @@ func TestProvidersConfigKeepsPriceBookSection(t *testing.T) {
 			t.Fatalf("%s: not enabled", body)
 		}
 	}
-	if err := writeEnabled(dir, "pal", true); !errors.Is(err, errUnknownProvider) {
-		t.Fatalf("pal: %v", err)
+	if err := writeEnabled(dir, "bogus", true); !errors.Is(err, errUnknownProvider) {
+		t.Fatalf("bogus: %v", err)
 	}
 }
 

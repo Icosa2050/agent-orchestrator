@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/palledger"
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/pricebook"
 	"github.com/aoagents/agent-orchestrator/backend/internal/pricing"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
@@ -296,6 +297,9 @@ type Report struct {
 	Snapshot        Snapshot                  `json:"snapshot"`
 	PriceBook       *BookRef                  `json:"priceBook,omitempty"`
 	Warnings        []string                  `json:"warnings"`
+	// PAL is the PAL/OpenRouter usage ledger block (package palledger);
+	// absent when the daemon has no ledger reader.
+	PAL *palledger.Report `json:"pal,omitempty"`
 }
 
 // BookRef is the price-book state behind a report.

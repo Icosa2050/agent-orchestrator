@@ -14,6 +14,7 @@ version applies to the next read, including history.
 | `ao usage window [--at <time>] [--next offpeak\|peak] [--json]` | the DeepSeek peak/off-peak window now or at any instant |
 | `ao usage report [--days N] [--offset N] [--tz Z] [-p P] [--by session] [--top N] [--fleet]` | the upstream usage report (JSON) with the DeepSeek extension merged under `ext` |
 | `ao usage report --by hour [--days N] [--tz Z] [--json] [--fleet]` | DeepSeek usage per UTC hour of day, peak hours marked |
+| `ao usage providers enable\|disable pal` | the opt-in local PAL/OpenRouter usage ledger reader (rows in `ao usage report`) |
 
 ## How a DeepSeek reply is priced
 
@@ -95,6 +96,72 @@ host.
   peak-only and blind to the account route); `pricebookCostNanos` is the
   windowed read-time price; `peakListCostNanos` prices the same replies at
   peak list rates. The desktop Usage page still shows the catalog cost.
+
+## PAL / OpenRouter rows (PAL usage ledger)
+
+With `ao usage providers enable pal` (default off) report-ext reads the PAL
+fork's local ledger (one line per billed OpenRouter call, with OpenRouter's
+own `usage.cost`) and the CLI adds PAL rows to the report. Off, or with no
+ledger directory, there are no PAL rows and `ext.pal.status` is `disabled`
+or `no-ledger`. Nothing is sent and no key is read.
+
+Rows added to the upstream arrays (`rows` in period mode, `sessionRows` with
+`--by session`) have the upstream row shape with `harness: "pal"`,
+`speed: "unknown"`, `model` = the model PAL asked for (an OpenRouter slug or
+`@preset/<slug>`), `inputTokens` = prompt minus cached, `cacheReadTokens` =
+cached, `outputTokens` = completion, `costNanos` = the summed provider cost
+(the per-component cost fields are 0) and `ext`:
+
+| `ext` field | Meaning |
+|---|---|
+| `source` | `pal-ledger` |
+| `costBasis` | `provider-reported` |
+| `billingStatus` | `provider-reported`, `partial` or `cost-missing` (a call without `cost_usd`) |
+| `attribution` | session rows: `ao-session` (the call carried `AO_SESSION_ID`) or `outside-ao` (`sessionId: ""`) |
+| `bucket`, `client` | outside-AO session rows: `PAL / outside AO` and the MCP client kind `claude`, `codex` or `unknown` |
+| `servedModels` | the models OpenRouter answered with (a preset resolves to a concrete model) |
+| `costComponents` | `total-only` |
+| `reasoningTokens`, `costMissingEvents`, `errorEvents`, `byokEvents` | counts |
+| `outsideAo` | period rows: the part without an AO session |
+| `effectiveCostNanos` | the rank (= `costNanos`) |
+
+They rank with every other row (session rows always, period rows with
+`--top`), so PAL spend counts towards a session's rank; unattributed spend is
+never spread over sessions. `ext.pal` (schema 1) carries:
+
+- `status` (`ok`, `disabled`, `no-ledger`, `error`), `reason`, `provider:
+  "openrouter"`, `harness: "pal"`, `currency: "USD"`;
+- `scan`: `dir` (shown as `~/...`), `from`, `until`, `lastCallAt` and `stats`
+  (`monthDirs`, `files`, `lines`, `calls`, `duplicates`, `partialLines`,
+  `malformedLines`, `oversizedLines`, `unsupportedLines`, `oversizedFiles`,
+  `unreadableFiles`, `noGenerationId`, `noKeyId`);
+- `rows[]`, `sessionRows[]` (the source of the merged rows), `models[]` (per
+  requested model, presets included: `preset`, `served[]` by served model,
+  `inAo`, `outsideAo`), `sessionCosts{sessionId: usage}` and `totals`
+  (`inAo`, `outsideAo`, `outsideAoByClient`). Usage objects have `events`,
+  `pricedEvents`, `promptTokens`, `cachedTokens`, `completionTokens`,
+  `reasoningTokens`, `costNanos`, `costMissingEvents`, `errorEvents`,
+  `byokEvents`;
+- `reconciliation`: `rule` and `keys[]`, one per OpenRouter key id seen in
+  the ledger or the key reading. A key with the reading (`status:
+  "reconciled"`, `fetchedAt`) has `periods[]` for the UTC `day`, `week`
+  (from Monday) and `month` at `fetchedAt`: `keyUsageUsd` (OpenRouter's
+  number), `keyUsageNanos`, `ledgerCalls`, `ledgerCostNanos`,
+  `ledgerCostMissingCalls`, `coveredNanos` = min(ledger, key),
+  `uncoveredNanos` = key minus covered (spend the ledgers read here do not
+  explain: other hosts, other tools) and `ledgerExceedsKeyNanos`. Other keys
+  (a rotated key, another machine group's key) are `no-key-reading` with no
+  periods. The reading is the one provider polling holds (`ao usage limits`
+  refreshes it when `openrouter` polling is on); its age does not matter,
+  since both sides are counted up to `fetchedAt`. Covered and uncovered are
+  views of the key's spend, never added to the PAL rows.
+
+`--fleet` asks each host for its calls (`palCalls=1`), de-duplicates them by
+`(keyId, generationId)` in host order (a shared ledger directory counts once;
+each host's `ext.pal.fleetDuplicates`), rebuilds each host's PAL rows from
+the calls it keeps, and adds a top-level `pal`: `hosts`, `duplicates`,
+`totals` and one `reconciliation` per key over every host's calls against
+the newest reading of that key (`readOn`, `ledgerHosts`).
 
 ## `ao usage report --by hour`
 

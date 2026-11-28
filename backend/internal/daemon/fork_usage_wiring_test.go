@@ -17,6 +17,7 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/pricebook"
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/providers"
+	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/reportext"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
 )
 
@@ -218,5 +219,55 @@ func TestForkUsageWiringMountsReportExt(t *testing.T) {
 	defer usage.stop()
 	if routes := usage.routes(); len(routes) != 3 {
 		t.Fatalf("routes = %d, want the price book, report-ext and providers", len(routes))
+	}
+}
+
+// The PAL ledger reader is off by default: report-ext carries a disabled
+// "pal" block and the providers route a disabled pal row. Enabling it reads
+// the local ledger only: no outbound request.
+func TestForkUsageWiringPALLedgerOptIn(t *testing.T) {
+	rt := installRecordingTransport(t)
+	ledger := t.TempDir()
+	month := filepath.Join(ledger, time.Now().UTC().Format("2006-01"))
+	if err := os.MkdirAll(month, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"v":1,"ts_end":"` + time.Now().UTC().Add(-time.Minute).Format(time.RFC3339) + `","generation_id":"g","key_id":"aaaaaaaaaaaa","model":"m","client":"claude","ao_session_id":"s-1","cost_usd":0.25}` + "\n"
+	if err := os.WriteFile(filepath.Join(month, "h-1-x.jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	usage := startForkUsage(context.Background(), forkUsageConfig{DataDir: t.TempDir(), Store: sqlitetest.MustOpen(t), Keys: forkTestKeys{},
+		FirstDelay: func() time.Duration { return time.Hour }, PALDir: func() (string, error) { return ledger, nil }})
+	defer usage.stop()
+	r := chi.NewRouter()
+	for _, mount := range usage.routes() {
+		mount(r)
+	}
+	get := func(path string) string {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	if body := get(reportext.Route + "?days=1"); !strings.Contains(body, `"pal":{"schema":1,"status":"disabled"`) {
+		t.Fatalf("default report-ext pal: %s", body)
+	}
+	if body := get(providers.RoutePath + "?refresh=0"); !strings.Contains(body, `{"provider":"pal","status":"disabled"`) {
+		t.Fatalf("default pal row: %s", body)
+	}
+	if err := usage.providers.SetEnabled(providers.PAL, true); err != nil {
+		t.Fatal(err)
+	}
+	body := get(reportext.Route + "?days=1")
+	if !strings.Contains(body, `"sessionCosts":{"s-1":`) || !strings.Contains(body, `"costNanos":250000000`) {
+		t.Fatalf("enabled report-ext pal: %s", body)
+	}
+	if body := get(providers.RoutePath + "?refresh=0"); !strings.Contains(body, `{"provider":"pal","status":"ok"`) {
+		t.Fatalf("enabled pal row: %s", body)
+	}
+	if got := rt.snapshot(); len(got) != 0 {
+		t.Fatalf("PAL ledger reads sent requests: %+v", got)
 	}
 }

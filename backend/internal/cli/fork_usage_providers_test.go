@@ -165,8 +165,15 @@ func TestForkUsageProvidersOldDaemonAndRemote(t *testing.T) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
-	if _, _, err := runForkProvidersCLI(t, daemon, "usage", "providers", "enable", "pal"); ExitCode(err) != 2 {
-		t.Errorf("pal: exit %d %v", ExitCode(err), err)
+	if _, _, err := runForkProvidersCLI(t, daemon, "usage", "providers", "enable", "bogus"); ExitCode(err) != 2 {
+		t.Errorf("bogus: exit %d %v", ExitCode(err), err)
+	}
+	// pal is a local switch like the others: refused remotely, accepted here.
+	if _, _, err := runForkProvidersCLI(t, daemon, "usage", "providers", "enable", "pal", "--host", "studio"); err == nil || !strings.Contains(err.Error(), "cannot run against a remote host") {
+		t.Errorf("remote pal: %v", err)
+	}
+	if out, _, err := runForkProvidersCLI(t, daemon, "usage", "providers", "enable", "pal"); err != nil || !strings.Contains(out, "nothing is sent") {
+		t.Errorf("pal: %v %s", err, out)
 	}
 }
 
