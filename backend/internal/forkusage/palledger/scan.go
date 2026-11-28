@@ -44,6 +44,9 @@ const (
 	LedgerVersion = 1
 	// maxFiles bounds the files of one month directory.
 	maxFiles = 10_000
+	// MaxScanBytes bounds the bytes one read opens over all files; files
+	// past it are skipped and counted (budgetSkippedFiles).
+	MaxScanBytes = 512 << 20
 )
 
 // EnvDir is PAL's own override of the ledger directory; AO honours it when
@@ -72,20 +75,20 @@ func Dir() (string, error) {
 	return filepath.Clean(raw), nil
 }
 
-// DisplayDir shortens dir under the home directory to ~/..., so outputs do
-// not carry the user's name.
+// DisplayDir shortens dir for output, so outputs never carry an absolute
+// path (and with it the user's name): ~/... under the home directory, else
+// ".../<last element>".
 func DisplayDir(dir string) string {
 	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return dir
+	if err == nil && home != "" {
+		if dir == home {
+			return "~"
+		}
+		if rel, err := filepath.Rel(home, dir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return "~/" + filepath.ToSlash(rel)
+		}
 	}
-	if dir == home {
-		return "~"
-	}
-	if rel, err := filepath.Rel(home, dir); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
-		return "~/" + filepath.ToSlash(rel)
-	}
-	return dir
+	return ".../" + filepath.Base(dir)
 }
 
 // Call is one billed OpenRouter call from the ledger.
@@ -156,6 +159,10 @@ type ScanStats struct {
 	UnsupportedLines int64 `json:"unsupportedLines"`
 	OversizedFiles   int   `json:"oversizedFiles"`
 	UnreadableFiles  int   `json:"unreadableFiles"`
+	// BudgetSkippedFiles were not read because the read had already opened
+	// MaxScanBytes.
+	BudgetSkippedFiles int `json:"budgetSkippedFiles"`
+	bytes              int64
 	// NoGenerationID calls cannot be de-duplicated; they are counted once
 	// each.
 	NoGenerationID int64 `json:"noGenerationId"`
@@ -165,7 +172,7 @@ type ScanStats struct {
 
 // Skipped is the number of lines and files the read could not use.
 func (s ScanStats) Skipped() int64 {
-	return s.PartialLines + s.MalformedLines + s.OversizedLines + s.UnsupportedLines + int64(s.OversizedFiles+s.UnreadableFiles)
+	return s.PartialLines + s.MalformedLines + s.OversizedLines + s.UnsupportedLines + int64(s.OversizedFiles+s.UnreadableFiles+s.BudgetSkippedFiles)
 }
 
 // Scan states.
@@ -276,6 +283,11 @@ func (s *Scan) readFile(path string, seen map[[2]string]bool) {
 		s.Stats.OversizedFiles++
 		return
 	}
+	if s.Stats.bytes+info.Size() > MaxScanBytes {
+		s.Stats.BudgetSkippedFiles++
+		return
+	}
+	s.Stats.bytes += info.Size()
 	s.Stats.Files++
 	r := bufio.NewReaderSize(io.LimitReader(f, MaxFileBytes), 64<<10)
 	for {
@@ -425,7 +437,8 @@ func toCall(l line) (Call, bool) {
 	}
 	if l.CostUSD != nil {
 		v := *l.CostUSD
-		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) || v > 1e6 {
+		// 1e9 USD keeps nano-USD sums inside int64.
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) || v > 1e9 {
 			return Call{}, false
 		}
 		n := int64(math.Round(v * 1e9))
@@ -441,10 +454,15 @@ const (
 	ClientUnknown = "unknown"
 )
 
+// normalizeClient mirrors PAL's classify_client (PAL stores its result;
+// the same rule keeps a raw client name from becoming "unknown").
 func normalizeClient(c string) string {
-	switch c {
-	case ClientClaude, ClientCodex:
-		return c
+	l := strings.ToLower(c)
+	switch {
+	case strings.Contains(l, "codex"):
+		return ClientCodex
+	case strings.Contains(l, "claude"), strings.Contains(l, "anthropic"):
+		return ClientClaude
 	}
 	return ClientUnknown
 }

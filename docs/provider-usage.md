@@ -131,10 +131,13 @@ never spread over sessions. `ext.pal` (schema 1) carries:
 
 - `status` (`ok`, `disabled`, `no-ledger`, `error`), `reason`, `provider:
   "openrouter"`, `harness: "pal"`, `currency: "USD"`;
-- `scan`: `dir` (shown as `~/...`), `from`, `until`, `lastCallAt` and `stats`
-  (`monthDirs`, `files`, `lines`, `calls`, `duplicates`, `partialLines`,
-  `malformedLines`, `oversizedLines`, `unsupportedLines`, `oversizedFiles`,
-  `unreadableFiles`, `noGenerationId`, `noKeyId`);
+- `scan`: `dir` (shown as `~/...` under the home directory, else
+  `.../<last element>`; never an absolute path), `from`, `until`,
+  `lastCallAt` and `stats` (`monthDirs`, `files`, `lines`, `calls`,
+  `duplicates`, `partialLines`, `malformedLines`, `oversizedLines`,
+  `unsupportedLines`, `oversizedFiles`, `unreadableFiles`,
+  `budgetSkippedFiles` (one read opens at most 512 MB), `noGenerationId`,
+  `noKeyId`);
 - `rows[]`, `sessionRows[]` (the source of the merged rows), `models[]` (per
   requested model, presets included: `preset`, `served[]` by served model,
   `inAo`, `outsideAo`), `sessionCosts{sessionId: usage}` and `totals`
@@ -149,19 +152,25 @@ never spread over sessions. `ext.pal` (schema 1) carries:
   number), `keyUsageNanos`, `ledgerCalls`, `ledgerCostNanos`,
   `ledgerCostMissingCalls`, `coveredNanos` = min(ledger, key),
   `uncoveredNanos` = key minus covered (spend the ledgers read here do not
-  explain: other hosts, other tools) and `ledgerExceedsKeyNanos`. Other keys
+  explain: other hosts, other tools), `ledgerExceedsKeyNanos` and
+  `ledgerPartial` (fleet: a host's ledger was not scanned back to the period
+  start, so the ledger side may be low). Other keys
   (a rotated key, another machine group's key) are `no-key-reading` with no
   periods. The reading is the one provider polling holds (`ao usage limits`
   refreshes it when `openrouter` polling is on); its age does not matter,
   since both sides are counted up to `fetchedAt`. Covered and uncovered are
   views of the key's spend, never added to the PAL rows.
 
-`--fleet` asks each host for its calls (`palCalls=1`), de-duplicates them by
+`--fleet` asks each host for its calls (`palCalls=1`; each host then scans
+back to the start of the current UTC week and month even without a key
+reading of its own), de-duplicates them by
 `(keyId, generationId)` in host order (a shared ledger directory counts once;
 each host's `ext.pal.fleetDuplicates`), rebuilds each host's PAL rows from
 the calls it keeps, and adds a top-level `pal`: `hosts`, `duplicates`,
 `totals` and one `reconciliation` per key over every host's calls against
-the newest reading of that key (`readOn`, `ledgerHosts`).
+the newest reading of that key, from any host, including one without a
+ledger (`readOn`, `ledgerHosts`). Calls without a `generation_id` cannot be
+de-duplicated and count once per host that has them (`noGenerationId`).
 
 ## `ao usage report --by hour`
 

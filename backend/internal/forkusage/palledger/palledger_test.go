@@ -310,3 +310,61 @@ func TestReportJSONHasNoKeyMaterial(t *testing.T) {
 		t.Fatal("key material in output")
 	}
 }
+
+// With calls requested (fleet), the scan reaches back to this week's and
+// month's start even without a key reading on this host, so another host's
+// reading of the same key can be reconciled against these calls.
+func TestReaderWithCallsScansReconcileRange(t *testing.T) {
+	dir := t.TempDir()
+	writeLedger(t, dir, "2026-12", "h.jsonl", ledgerLine(t, rec{"generation_id": "early", "ts_end": "2026-12-01T09:00:00.000Z"})+"\n")
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	r := &Reader{Enabled: func() bool { return true }, Dir: func() (string, error) { return dir, nil }, Now: func() time.Time { return now }}
+	w := window("2026-12-09T00:00:00Z", "2026-12-10T00:00:00Z")
+	rep, err := r.Report(w, "", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Calls) != 1 || rep.Totals.Events != 0 || !rep.Scan.From.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("calls %d events %d from %v", len(rep.Calls), rep.Totals.Events, rep.Scan.From)
+	}
+	if rep, _ = r.Report(w, "", nil, false); rep.Scan.Stats.Calls != 0 {
+		t.Fatalf("single-host scan widened without a reading: %+v", rep.Scan)
+	}
+}
+
+func TestReconcileWithinMarksPartialPeriods(t *testing.T) {
+	fetched := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	rec := ReconcileWithin(nil, []KeyReading{{KeyID: keyA, FetchedAt: fetched, UsageMonthly: num("1")}}, time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC))
+	got := map[string]bool{}
+	for _, p := range rec.Keys[0].Periods {
+		got[p.Period] = p.LedgerPartial
+	}
+	if got[PeriodDay] || got[PeriodWeek] || !got[PeriodMonth] {
+		t.Fatalf("partial %+v", got)
+	}
+}
+
+func TestDisplayDirNeverAbsolute(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home dir")
+	}
+	for in, want := range map[string]string{
+		filepath.Join(home, ".pal", "usage"):                             "~/.pal/usage",
+		filepath.Join(string(filepath.Separator), "Volumes", "x", "pal"): ".../pal",
+		filepath.Join(home, "..", "other", "pal"):                        ".../pal",
+	} {
+		if got := DisplayDir(filepath.Clean(in)); got != want {
+			t.Errorf("DisplayDir(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestNormalizeClientMirrorsPAL(t *testing.T) {
+	for in, want := range map[string]string{"claude": ClientClaude, "Claude Code": ClientClaude, "anthropic-desktop": ClientClaude,
+		"codex": ClientCodex, "codex-cli": ClientCodex, "": ClientUnknown, "cursor": ClientUnknown} {
+		if got := normalizeClient(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

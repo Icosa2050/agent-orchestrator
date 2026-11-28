@@ -13,6 +13,7 @@ package cli
 import (
 	"encoding/json"
 	"sort"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/palledger"
 )
@@ -145,11 +146,21 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 	seen := map[[2]string]bool{}
 	var all []palledger.Call
 	var readings []palledger.KeyReading
+	var ledgerFrom time.Time
 	for _, rd := range reads {
-		if rd == nil || rd.ext.PAL == nil || rd.ext.PAL.Status != palledger.StatusOK {
+		if rd == nil || rd.ext.PAL == nil {
 			continue
 		}
 		pal := rd.ext.PAL
+		// A host without a ledger can still hold the only key reading.
+		hostReadings := forkPALReadings(pal.Reconciliation, rd.host)
+		readings = append(readings, hostReadings...)
+		if pal.Status != palledger.StatusOK {
+			continue
+		}
+		if pal.Scan != nil && pal.Scan.From.After(ledgerFrom) {
+			ledgerFrom = pal.Scan.From
+		}
 		var kept []palledger.Call
 		var dups int64
 		for _, c := range pal.Calls {
@@ -164,7 +175,6 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 			c.Host = rd.host
 			kept = append(kept, c)
 		}
-		hostReadings := forkPALReadings(pal.Reconciliation, rd.host)
 		w := palledger.Window{Since: rd.ext.Since, Until: rd.ext.Until, TimeZone: rd.ext.TimeZone, Resolution: rd.ext.Resolution}
 		if w.TimeZone == "" {
 			w.TimeZone = "UTC"
@@ -181,7 +191,6 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 		fleet.Hosts = append(fleet.Hosts, rd.host)
 		fleet.Duplicates += dups
 		all = append(all, kept...)
-		readings = append(readings, hostReadings...)
 	}
 	if len(fleet.Hosts) == 0 {
 		return nil
@@ -191,14 +200,19 @@ func forkPALDedupeFleet(reads []*forkExtRead, projectID string) *forkPALFleet {
 	var w palledger.Window
 	for _, rd := range reads {
 		if rd != nil && rd.palRewritten {
-			w = palledger.Window{Since: rd.ext.Since, Until: rd.ext.Until, TimeZone: "UTC", Resolution: rd.ext.Resolution}
+			w = palledger.Window{Since: rd.ext.Since, Until: rd.ext.Until, TimeZone: rd.ext.TimeZone, Resolution: rd.ext.Resolution}
+			if w.TimeZone == "" {
+				w.TimeZone = "UTC"
+			}
 			break
 		}
 	}
 	if agg, err := palledger.Aggregate(all, w, projectID); err == nil {
 		fleet.Totals = agg.Totals
 	}
-	fleet.Reconciliation = palledger.Reconcile(all, readings)
+	// A reading older than some host's scan start reconciles periods that
+	// host's ledger was not read back to: those periods are ledgerPartial.
+	fleet.Reconciliation = palledger.ReconcileWithin(all, readings, ledgerFrom)
 	return fleet
 }
 

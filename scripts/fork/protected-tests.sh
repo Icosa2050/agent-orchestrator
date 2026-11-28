@@ -73,10 +73,10 @@ backend_tests='
 ./internal/forkusage/pricebook . 25
 ./internal/daemon ^(TestForkDefaultOutboundHosts|TestForkPriceCheckSwitchOff|TestForkProviderUsageOffByDefault)$ 3
 ./internal/httpd ^TestForkUsageRoutes 3
-./internal/cli ^(TestForkUsage|TestForkPAL) 31
+./internal/cli ^(TestForkUsage|TestForkPAL) 32
 ./internal/forkusage/reportext . 10
 ./internal/forkusage/providers . 17
-./internal/forkusage/palledger . 9
+./internal/forkusage/palledger . 13
 ./internal/observe/usage ^TestForkUsageSeam 1
 ./internal/storage/sqlite/store ^TestForkUsageDeepSeekEvents 1
 ./internal/daemon ^TestForkUsageWiring 2

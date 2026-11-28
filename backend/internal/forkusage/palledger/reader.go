@@ -46,6 +46,14 @@ func (r *Reader) Report(w Window, projectID string, readings []KeyReading, withC
 		return Empty(StatusError, "cannot resolve the PAL usage ledger directory"), nil
 	}
 	from, until := w.Since, w.Until
+	if withCalls {
+		// The fleet merge reconciles every host's calls against any host's
+		// reading of the key: send this week's and month's calls even when
+		// this host holds no reading.
+		if f := ReconcileFrom(KeyReading{FetchedAt: r.now()}); f.Before(from) {
+			from = f
+		}
+	}
 	for _, k := range readings {
 		if f := ReconcileFrom(k); f.Before(from) {
 			from = f

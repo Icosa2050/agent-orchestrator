@@ -246,3 +246,26 @@ func TestForkPALDedupeFleet(t *testing.T) {
 		t.Fatal("fleet block without PAL data")
 	}
 }
+
+// A host without a ledger directory can hold the only key reading; the
+// fleet still reconciles the other hosts' calls against it.
+func TestForkPALDedupeFleetUsesReadingFromHostWithoutLedger(t *testing.T) {
+	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	cost := int64(2e9)
+	daily := json.Number("3")
+	reader := palledger.Empty(palledger.StatusNoLedger, "no PAL usage ledger")
+	reader.Reconciliation = palledger.Reconcile(nil, []palledger.KeyReading{{KeyID: "aaaaaaaaaaaa", FetchedAt: at.Add(time.Hour), UsageDaily: &daily}})
+	ledger := palledger.Empty(palledger.StatusOK, "")
+	ledger.Calls = []palledger.Call{{KeyID: "aaaaaaaaaaaa", GenerationID: "g", EndedAt: at, Model: "m", Client: "codex", CostNanos: &cost, Status: "ok"}}
+	ext := forkReportExt{Since: at.Add(-time.Hour), Until: at.Add(time.Hour), TimeZone: "UTC", Resolution: "day"}
+	a, b := &forkExtRead{host: "mac", ext: ext}, &forkExtRead{host: "studio", ext: ext}
+	a.ext.PAL, b.ext.PAL = &reader, &ledger
+	fleet := forkPALDedupeFleet([]*forkExtRead{a, b}, "")
+	if fleet == nil || len(fleet.Reconciliation.Keys) != 1 {
+		t.Fatalf("fleet %+v", fleet)
+	}
+	k := fleet.Reconciliation.Keys[0]
+	if k.Status != palledger.KeyReconciled || strings.Join(k.ReadOn, ",") != "mac" || *k.Periods[0].CoveredNanos != 2e9 || *k.Periods[0].UncoveredNanos != 1e9 {
+		t.Fatalf("key %+v periods %+v", k, k.Periods)
+	}
+}
