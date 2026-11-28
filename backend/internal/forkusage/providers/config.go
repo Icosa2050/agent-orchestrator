@@ -62,9 +62,9 @@ type fileConfig struct {
 	} `json:"openrouterModels"`
 }
 
-// knownProvider reports whether name can be polled.
+// knownProvider reports whether name has an opt-in switch.
 func knownProvider(name string) bool {
-	for _, p := range Known {
+	for _, p := range Switchable {
 		if p == name {
 			return true
 		}

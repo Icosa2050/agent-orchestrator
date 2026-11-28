@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/palledger"
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/pricebook"
 )
 
@@ -39,6 +40,9 @@ type Config struct {
 	Window func(time.Time) pricebook.WindowReport
 	Now    func() time.Time
 	Logger *slog.Logger
+	// Ledger reads the local PAL usage ledger for the pal status row; nil
+	// leaves the row out.
+	Ledger *palledger.Reader
 	// Test overrides: endpoint URLs (must be https), request timeout, loop
 	// tick and backoff jitter.
 	DeepSeekURL   string
@@ -145,6 +149,9 @@ func (s *Service) SetEnabled(provider string, on bool) error {
 		return err
 	}
 	st := s.state[provider]
+	if st == nil { // pal: a local switch, nothing polled
+		return nil
+	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s.mu.Lock()
@@ -330,6 +337,8 @@ type Row struct {
 	PriceBook   *BookRef   `json:"priceBook,omitempty"`
 	// OpenRouter
 	Key *KeyInfo `json:"key,omitempty"`
+	// PAL: the local usage ledger reader.
+	Ledger *palledger.Status `json:"ledger,omitempty"`
 	// Hosts is set by the fleet view: the hosts that report this key.
 	Hosts []string `json:"hosts,omitempty"`
 }
@@ -404,6 +413,9 @@ func (s *Service) Status(ctx context.Context, refresh bool) StatusResponse {
 	}
 	for _, p := range Known {
 		out.Providers = append(out.Providers, s.row(p, enabled[p], now, window))
+	}
+	if s.cfg.Ledger != nil {
+		out.Providers = append(out.Providers, ledgerRow(s.cfg.Ledger.Status()))
 	}
 	in := steerInputs{now: now, th: th, listingOn: listing, pal: readPALConfig(s.cfg.PAL), window: window}
 	for _, r := range out.Providers {

@@ -42,7 +42,8 @@ func newForkUsageProvidersCommand(ctx *commandContext) *cobra.Command {
 			"OPENROUTER_API_KEY PAL uses, then OPENROUTER_API_KEY) and sends it only to that provider's own API:\n" +
 			"  deepseek    GET https://api.deepseek.com/user/balance   every 15 min, plus on demand\n" +
 			"  openrouter  GET https://openrouter.ai/api/v1/key        on demand, cached 5 min\n" +
-			"Keys are never stored or logged. `ao usage limits` shows the readings.",
+			"  pal         reads PAL's local OpenRouter usage ledger (~/.pal/usage or PAL_USAGE_LEDGER_DIR); no key, no request\n" +
+			"Keys are never stored or logged. `ao usage limits` shows the readings; `ao usage report` adds PAL rows.",
 	}
 	cmd.AddCommand(markRemoteReadOnly(newForkUsageProvidersStatusCommand(ctx)))
 	// enable/disable write a local decision about your keys: never remotely.
@@ -81,18 +82,18 @@ func newForkUsageProvidersStatusCommand(ctx *commandContext) *cobra.Command {
 func newForkUsageProvidersSwitchCommand(ctx *commandContext, on bool) *cobra.Command {
 	verb, short := "disable", "Stop polling a provider (its balance history stays)"
 	if on {
-		verb, short = "enable", "Start polling a provider with your own API key (deepseek or openrouter)"
+		verb, short = "enable", "Start polling a provider with your own API key (deepseek, openrouter), or reading the local PAL ledger (pal)"
 	}
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:       verb + " deepseek|openrouter",
+		Use:       verb + " deepseek|openrouter|pal",
 		Short:     short,
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: providers.Known,
+		ValidArgs: providers.Switchable,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := strings.ToLower(strings.TrimSpace(args[0]))
-			if name != providers.DeepSeek && name != providers.OpenRouter {
-				return usageError{fmt.Errorf("unknown provider %q; use deepseek or openrouter", args[0])}
+			if name != providers.DeepSeek && name != providers.OpenRouter && name != providers.PAL {
+				return usageError{fmt.Errorf("unknown provider %q; use deepseek, openrouter or pal", args[0])}
 			}
 			var raw json.RawMessage
 			if err := ctx.postJSON(cmd.Context(), forkProvidersPath, map[string]any{"provider": name, "enabled": on}, &raw); err != nil {
@@ -106,9 +107,14 @@ func newForkUsageProvidersSwitchCommand(ctx *commandContext, on bool) *cobra.Com
 				return fmt.Errorf("decode providers: %w", err)
 			}
 			out := cmd.OutOrStdout()
-			if on {
+			switch {
+			case name == providers.PAL && on:
+				_, _ = fmt.Fprintln(out, "pal ledger reading enabled: the daemon reads PAL's local usage ledger; nothing is sent and no key is read.")
+			case name == providers.PAL:
+				_, _ = fmt.Fprintln(out, "pal ledger reading disabled.")
+			case on:
 				_, _ = fmt.Fprintf(out, "%s polling enabled: the daemon reads your key per request and sends it only to %s.\n", name, forkProviderHost(name))
-			} else {
+			default:
 				_, _ = fmt.Fprintf(out, "%s polling disabled.\n", name)
 			}
 			return writeForkProvidersStatus(out, res)
@@ -141,7 +147,17 @@ func writeForkProvidersStatus(out io.Writer, res providers.StatusResponse) error
 		if r.FetchedAt != nil {
 			read = r.FetchedAt.Local().Format("Mon 15:04")
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Provider, r.Status, dash(r.KeyID), read, dash(r.Reason))
+		note := r.Reason
+		if l := r.Ledger; l != nil && r.Status == providers.StatusOK {
+			note = fmt.Sprintf("%s: %d calls in %s (%d files)", l.Dir, l.Calls, l.Month, l.Files)
+			if l.LastCallAt != nil {
+				read = l.LastCallAt.Local().Format("Mon 15:04")
+			}
+			if l.Skipped > 0 {
+				note += fmt.Sprintf(", %d lines skipped", l.Skipped)
+			}
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Provider, r.Status, dash(r.KeyID), read, dash(note))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -349,7 +365,8 @@ func newer(a, b *time.Time) bool {
 func forkShownRows(rows []providers.Row) []providers.Row {
 	var shown []providers.Row
 	for _, r := range rows {
-		if r.Status != providers.StatusDisabled {
+		// pal has no balance or key: `providers status` and `report` show it.
+		if r.Status != providers.StatusDisabled && r.Provider != providers.PAL {
 			shown = append(shown, r)
 		}
 	}

@@ -46,13 +46,13 @@ func Routes(s *Service) func(chi.Router) {
 			dec := json.NewDecoder(io.LimitReader(req.Body, 4096))
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(&body); err != nil || body.Enabled == nil {
-				envelope.WriteAPIError(w, req, http.StatusBadRequest, "bad_request", "INVALID_BODY", "want {\"provider\": \"deepseek|openrouter\", \"enabled\": true|false}", nil)
+				envelope.WriteAPIError(w, req, http.StatusBadRequest, "bad_request", "INVALID_BODY", "want {\"provider\": \"deepseek|openrouter|pal\", \"enabled\": true|false}", nil)
 				return
 			}
 			err := s.SetEnabled(body.Provider, *body.Enabled)
 			switch {
 			case errors.Is(err, errUnknownProvider):
-				envelope.WriteAPIError(w, req, http.StatusBadRequest, "bad_request", "UNKNOWN_PROVIDER", "provider must be deepseek or openrouter", nil)
+				envelope.WriteAPIError(w, req, http.StatusBadRequest, "bad_request", "UNKNOWN_PROVIDER", "provider must be deepseek, openrouter or pal", nil)
 				return
 			case err != nil:
 				envelope.WriteAPIError(w, req, http.StatusInternalServerError, "internal", "PROVIDERS_WRITE_FAILED", "could not save the setting", nil)

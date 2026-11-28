@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/palledger"
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/pricebook"
 	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/reportext"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/controllers"
@@ -33,6 +34,9 @@ type forkReportState struct {
 	all           []domain.UsageReportEvent
 	upstreamReads int
 	afterUpstream func(n int, s *forkReportState)
+	// pal, when set, is report-ext's PAL ledger reader (ext "ok").
+	pal         *palledger.Reader
+	palReadings []palledger.KeyReading
 }
 
 // add ingests one event; deepseek events are also in the fork query.
@@ -117,7 +121,11 @@ func runForkReportCLI(t *testing.T, state *forkReportState, ext string, override
 		if err != nil {
 			t.Fatal(err)
 		}
-		reportext.Routes(&reportext.Service{Store: state, Prices: svc})(r)
+		ext := &reportext.Service{Store: state, Prices: svc, PAL: state.pal}
+		if state.palReadings != nil {
+			ext.KeyReadings = func(context.Context) []palledger.KeyReading { return state.palReadings }
+		}
+		reportext.Routes(ext)(r)
 	case "ok-then-fail": // answers the first report-ext read, then 500
 		svc, err := pricebook.NewService(pricebook.Config{DataDir: t.TempDir()})
 		if err != nil {

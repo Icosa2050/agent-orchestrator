@@ -264,6 +264,34 @@ orchestrator rule text). Read-only and local: nothing is blocked.
 - State: `provider-usage/openrouter-models.json` (0600), the listing's price
   fields only, plus the last attempt and failure reason.
 
+### PAL usage ledger reader (PR E, opt-in, local only)
+
+`backend/internal/forkusage/palledger` reads the per-process JSONL ledger the
+owner's PAL fork writes (Icosa2050/pal-mcp-server, `utils/usage_ledger.py`,
+ledger `v: 1`): `~/.pal/usage/YYYY-MM/<host>-<pid>-<start>[-r<N>].jsonl`, or
+`PAL_USAGE_LEDGER_DIR` when the daemon's environment sets it. **Off by
+default**; `ao usage providers enable pal` switches it on (`config.json`,
+`providers.pal`; local only like the other switches). It reads files only:
+no key, no request, nothing written under `~/.pal`, no copy and no offset in
+`$AO_DATA_DIR`. Every report read scans the month directories covering the
+window (lines at most 16 KB, files at most 64 MB; partial, malformed,
+oversized and newer-version lines are skipped and counted) and
+de-duplicates by `(key_id, generation_id)`. A `key_id` that is not 12 hex
+characters drops the line, so a key can never be echoed.
+
+report-ext gains a `pal` block, and `ao usage report` adds its rows as
+harness `pal` (`ext.source: "pal-ledger"`, `costBasis: "provider-reported"`)
+before ranking and `--top`. Reconciliation against the OpenRouter key's
+day/week/month usage uses the `/api/v1/key` reading provider polling already
+holds (`providers.Service.KeyReadings`, never a new request); it is reported
+as covered vs uncovered spend and never added to the rows. `--fleet`
+de-duplicates calls across hosts and reconciles each key once (top-level
+`pal`). Fields: [`docs/provider-usage.md`](docs/provider-usage.md).
+Seams: `usage.go`'s fleet report call now also returns the fleet `pal` block
+(same marker). Tests: `./internal/forkusage/palledger` (all),
+`TestForkUsageWiringPALLedgerOptIn`, `TestForkUsageReportPAL*`,
+`TestForkPALDedupeFleet`, `TestProvidersPAL*`/`TestProvidersKeyReadings*`.
+
 ### Default outbound endpoints
 
 Requests the daemon sends by default, with no opt-in. Every new default

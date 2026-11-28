@@ -158,11 +158,9 @@ func newUsageReportCommand(ctx *commandContext) *cobra.Command {
 						}
 					}
 				}
-				// Fork: usage seam (FORK.md): each host's DeepSeek report extension.
-				if err := forkMergeFleetUsageReport(cmd.Context(), ctx, hosts, params, by, top); err != nil {
-					return err
-				}
-				return writeJSON(cmd.OutOrStdout(), map[string]any{"hosts": hosts})
+				// Fork: usage seam (FORK.md): each host's report extension, plus the fleet PAL block.
+				pal := forkMergeFleetUsageReport(cmd.Context(), ctx, hosts, params, by, top)
+				return writeJSON(cmd.OutOrStdout(), forkFleetReportDoc(hosts, pal))
 			}
 			var res json.RawMessage
 			if err := ctx.getJSON(cmd.Context(), path, &res); err != nil {

@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/forkusage/palledger"
 )
 
 const forkReportExtPath = "usage/fork/report-ext"
@@ -154,6 +156,7 @@ type forkBookRef struct {
 type forkReportExt struct {
 	Schema        int              `json:"schema"`
 	Resolution    string           `json:"resolution"`
+	TimeZone      string           `json:"timeZone"`
 	Days          int              `json:"days"`
 	Since         time.Time        `json:"since"`
 	Until         time.Time        `json:"until"`
@@ -173,6 +176,8 @@ type forkReportExt struct {
 		Rows        []forkSnapshotRow `json:"rows"`
 		SessionRows []forkSnapshotRow `json:"sessionRows"`
 	} `json:"snapshot"`
+	// PAL is the PAL/OpenRouter ledger block (fork_usage_pal.go).
+	PAL *palledger.Report `json:"pal"`
 }
 
 type forkSnapshotRow struct {
@@ -238,9 +243,13 @@ func forkRowKey(parts ...string) string { return strings.Join(parts, "\x00") }
 
 // forkFetchReportExt reads report-ext; the status is "ok", "unsupported"
 // (the daemon predates it) or "error".
-func forkFetchReportExt(ctx context.Context, c *commandContext, params url.Values) (json.RawMessage, string, error) {
+func forkFetchReportExt(ctx context.Context, c *commandContext, params url.Values, palCalls bool) (json.RawMessage, string, error) {
 	var raw json.RawMessage
-	if err := c.getJSON(ctx, apiPath(forkReportExtPath, forkReportExtParams(params)), &raw); err != nil {
+	q := forkReportExtParams(params)
+	if palCalls {
+		q.Set("palCalls", "1")
+	}
+	if err := c.getJSON(ctx, apiPath(forkReportExtPath, q), &raw); err != nil {
 		var apiErr apiResponseError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
 			return nil, "unsupported", err
@@ -256,10 +265,11 @@ const forkConsistencyAttempts = 3
 
 // forkMergeUsageReport merges report-ext into one host's upstream report,
 // both read from that host. The upstream keys stay as the daemon sent them;
-// rows with DeepSeek events gain an "ext" object and the report a top-level
+// rows with DeepSeek events gain an "ext" object, PAL ledger rows are added
+// as harness "pal" (fork_usage_pal.go), and the report gains a top-level
 // "ext". Rows are ranked by effective cost (session rows always, period rows
 // with --top); with --top the upstream report is re-read without top so a
-// DeepSeek row the catalog left unpriced can rank.
+// DeepSeek row the catalog left unpriced, or a PAL row, can rank.
 //
 // The merge replaces catalog costs with price-book costs, so both reads must
 // describe the same events: the same window, and every upstream row's events
@@ -268,6 +278,28 @@ const forkConsistencyAttempts = 3
 // gives up with ext.status "error" after forkConsistencyAttempts. An ext
 // failure never fails the command.
 func forkMergeUsageReport(ctx context.Context, c *commandContext, upstream json.RawMessage, params url.Values, by string, top int) (json.RawMessage, error) {
+	rd := forkReadConsistent(ctx, c, upstream, params, by, top, false)
+	if rd.fallback != nil || rd.err != nil {
+		return rd.fallback, rd.err
+	}
+	return forkMergeExt(rd.upstream, rd.extRaw, rd.ext, by, top)
+}
+
+// forkExtRead is one host's consistent pair of reads, or the fallback
+// answer (the upstream report with ext status "unsupported" or "error").
+type forkExtRead struct {
+	upstream, extRaw json.RawMessage
+	ext              forkReportExt
+	fallback         json.RawMessage
+	err              error
+	// host names the fleet host the reads went to.
+	host string
+	// Set by the fleet PAL de-duplication.
+	palRewritten       bool
+	palFleetDuplicates int64
+}
+
+func forkReadConsistent(ctx context.Context, c *commandContext, upstream json.RawMessage, params url.Values, by string, top int, palCalls bool) forkExtRead {
 	upstreamParams := params
 	full := url.Values{}
 	for k, v := range params {
@@ -287,35 +319,39 @@ func forkMergeUsageReport(ctx context.Context, c *commandContext, upstream json.
 	// Every fallback returns the answer to the user's own request (with its
 	// top truncation and metadata); the re-reads only serve the merge.
 	original := upstream
+	fallback := func(status string, err error) forkExtRead {
+		doc, ferr := forkWithExtStatus(original, status, err)
+		return forkExtRead{fallback: doc, err: ferr}
+	}
 	var mismatch error
 	for attempt := 0; attempt < forkConsistencyAttempts; attempt++ {
 		if attempt > 0 {
 			res, err := readUpstream(upstreamParams)
 			if err != nil {
-				return forkWithExtStatus(original, "error", err)
+				return fallback("error", err)
 			}
 			upstream = res
 		}
-		extRaw, ext, status, err := forkReadExt(ctx, c, params)
+		extRaw, ext, status, err := forkReadExt(ctx, c, params, palCalls)
 		if status != "ok" {
-			return forkWithExtStatus(original, status, err)
+			return fallback(status, err)
 		}
-		if top > 0 && ext.Totals.PricedEvents > 0 && upstreamParams.Get("top") != "" {
+		if top > 0 && (ext.Totals.PricedEvents > 0 || forkPALHasRows(ext.PAL)) && upstreamParams.Get("top") != "" {
 			// Rank over every row: re-read without top, then read the
 			// extension again so it is not older than the report.
 			upstreamParams = full
 			if upstream, err = readUpstream(full); err != nil {
-				return forkWithExtStatus(original, "error", err)
+				return fallback("error", err)
 			}
-			if extRaw, ext, status, err = forkReadExt(ctx, c, params); status != "ok" {
-				return forkWithExtStatus(original, status, err)
+			if extRaw, ext, status, err = forkReadExt(ctx, c, params, palCalls); status != "ok" {
+				return fallback(status, err)
 			}
 		}
 		if mismatch = forkConsistent(upstream, ext, by, upstreamParams.Get("top") != ""); mismatch == nil {
-			return forkMergeExt(upstream, extRaw, ext, by, top)
+			return forkExtRead{upstream: upstream, extRaw: extRaw, ext: ext}
 		}
 	}
-	return forkWithExtStatus(original, "error", fmt.Errorf("%w; run it again", mismatch))
+	return fallback("error", fmt.Errorf("%w; run it again", mismatch))
 }
 
 // forkConsistent reports why upstream and ext do not describe the same
@@ -370,9 +406,9 @@ func forkConsistent(upstream json.RawMessage, ext forkReportExt, by string, trun
 	return nil
 }
 
-func forkReadExt(ctx context.Context, c *commandContext, params url.Values) (json.RawMessage, forkReportExt, string, error) {
+func forkReadExt(ctx context.Context, c *commandContext, params url.Values, palCalls bool) (json.RawMessage, forkReportExt, string, error) {
 	var ext forkReportExt
-	raw, status, err := forkFetchReportExt(ctx, c, params)
+	raw, status, err := forkFetchReportExt(ctx, c, params, palCalls)
 	if status != "ok" {
 		return nil, ext, status, err
 	}
@@ -426,6 +462,7 @@ func forkMergeExt(upstream, extRaw json.RawMessage, ext forkReportExt, by string
 			return nil, fmt.Errorf("decode usage report %s: %w", field, err)
 		}
 	}
+	rows = append(rows, forkPALRows(ext.PAL, by)...)
 	rank := make([]int64, len(rows))
 	for i, row := range rows {
 		var cost int64
@@ -461,7 +498,7 @@ func forkMergeExt(upstream, extRaw json.RawMessage, ext forkReportExt, by string
 			ranked = append(ranked, rows[i])
 		}
 		rows = ranked
-		extDoc["rankedBy"] = mustJSON("ext.effectiveCostNanos for rows with priced DeepSeek events, costNanos otherwise")
+		extDoc["rankedBy"] = mustJSON("ext.effectiveCostNanos for rows with priced DeepSeek events and PAL rows, costNanos otherwise")
 	}
 	if rows != nil {
 		doc[field] = mustJSON(rows)
@@ -529,14 +566,18 @@ func forkSessionExts(ext forkReportExt) map[string]*forkRowExt {
 
 // forkMergeFleetUsageReport merges each host's report-ext into its report
 // with the same per-host contract as a single-host run, every read going to
-// that host. A host that cannot be reached again keeps its upstream answer
-// with ext "error"; nothing here fails the run.
-func forkMergeFleetUsageReport(ctx context.Context, c *commandContext, hosts []fleetUsageHost, params url.Values, by string, top int) error {
+// that host. PAL ledger calls are de-duplicated across hosts by (keyId,
+// generationId) first, and the returned fleet block reconciles each
+// OpenRouter key once (nil when no host has PAL data). A host that cannot
+// be reached again keeps its upstream answer with ext "error"; nothing here
+// fails the run.
+func forkMergeFleetUsageReport(ctx context.Context, c *commandContext, hosts []fleetUsageHost, params url.Values, by string, top int) *forkPALFleet {
 	health, contexts, fleetErr := c.fleetHosts(ctx)
 	byHost := map[string]*commandContext{}
 	for i, h := range health {
 		byHost[h.Name+"\x00"+h.URL] = contexts[i]
 	}
+	reads := make([]*forkExtRead, len(hosts))
 	var wg sync.WaitGroup
 	for i := range hosts {
 		if hosts[i].Status != remoteStatusOK {
@@ -546,25 +587,51 @@ func forkMergeFleetUsageReport(ctx context.Context, c *commandContext, hosts []f
 		go func() {
 			defer wg.Done()
 			hc := byHost[hosts[i].Name+"\x00"+hosts[i].URL]
-			var merged json.RawMessage
-			var err error
+			var rd forkExtRead
 			switch {
 			case fleetErr != nil:
-				merged, err = forkWithExtStatus(hosts[i].Data, "error", fleetErr)
+				rd.fallback, rd.err = forkWithExtStatus(hosts[i].Data, "error", fleetErr)
 			case hc == nil:
-				merged, err = forkWithExtStatus(hosts[i].Data, "error", errors.New("host unreachable for the report-ext read"))
+				rd.fallback, rd.err = forkWithExtStatus(hosts[i].Data, "error", errors.New("host unreachable for the report-ext read"))
 			default:
-				merged, err = forkMergeUsageReport(ctx, hc, hosts[i].Data, params, by, top)
+				rd = forkReadConsistent(ctx, hc, hosts[i].Data, params, by, top, true)
 			}
-			if err != nil {
-				hosts[i].Status, hosts[i].Error, hosts[i].Data = remoteStatusError, err.Error(), nil
-				return
-			}
-			hosts[i].Data = merged
+			rd.host = hosts[i].Name
+			reads[i] = &rd
 		}()
 	}
 	wg.Wait()
-	return nil
+	fleet := forkPALDedupeFleet(reads, params.Get("projectId"))
+	for i, rd := range reads {
+		if rd == nil {
+			continue
+		}
+		merged, err := rd.fallback, rd.err
+		if rd.fallback == nil && rd.err == nil {
+			if rd.palRewritten {
+				forkPALRewriteExt(rd)
+			} else {
+				rd.extRaw = forkStripPALCalls(rd.extRaw)
+			}
+			merged, err = forkMergeExt(rd.upstream, rd.extRaw, rd.ext, by, top)
+		}
+		if err != nil {
+			hosts[i].Status, hosts[i].Error, hosts[i].Data = remoteStatusError, err.Error(), nil
+			continue
+		}
+		hosts[i].Data = merged
+	}
+	return fleet
+}
+
+// forkFleetReportDoc is the `ao usage report --fleet` answer: the hosts and,
+// when any host has PAL ledger data, the fleet-wide "pal" block.
+func forkFleetReportDoc(hosts []fleetUsageHost, pal *forkPALFleet) map[string]any {
+	doc := map[string]any{"hosts": hosts}
+	if pal != nil {
+		doc["pal"] = pal
+	}
+	return doc
 }
 
 // forkHoursArgs are the `ao usage report --by hour` inputs.
