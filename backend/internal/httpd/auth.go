@@ -352,7 +352,9 @@ func authenticatedLANBearer(r *http.Request) bool {
 // requiresDeviceCredential lists the routes the shared pairing password
 // never reaches on the LAN listener.
 func requiresDeviceCredential(path string) bool {
-	for _, prefix := range []string{"/api/v1/agents/accounts", "/api/v1/usage"} {
+	// Fork (FORK.md): the loopback tunnel (upstream #8789) reaches every
+	// loopback service on the host, so it needs a device credential too.
+	for _, prefix := range []string{"/api/v1/agents/accounts", "/api/v1/usage", loopbackTunnelPath} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			return true
 		}

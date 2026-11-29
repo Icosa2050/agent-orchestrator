@@ -37,6 +37,10 @@ bash "$installer" "$@"`
 
 var installerURL = "https://raw.githubusercontent.com/OrchestratorInc/agent-orchestrator/main/scripts/setup-self-hosted.sh"
 
+// forkSelfHostedServiceUpdates stays false in the fork: New never picks the
+// systemd or launchd service kind, so installerURL is never fetched.
+var forkSelfHostedServiceUpdates = false
+
 // Start refuses with these.
 var (
 	ErrUnsupported = errors.New("this host was not installed as a self-hosted service; update Orchestrator on that computer")
@@ -103,6 +107,13 @@ func New(version, dataDir string, app AppControl) *Updater {
 	if runtime.GOOS == "darwin" && os.Getenv("AO_OWNER") == "app" && app != nil {
 		u.kind, u.app, u.resultPath, u.restartWait = kindApp, app, filepath.Join(dataDir, resultFile), 2*time.Minute
 		u.loadAppResult()
+		return u
+	}
+	if !forkSelfHostedServiceUpdates {
+		// Fork (FORK.md): a self-hosted service update runs upstream's
+		// setup-self-hosted.sh from OrchestratorInc main, which installs
+		// upstream's release over a fork host. Such hosts report unsupported
+		// and are updated on that computer instead.
 		return u
 	}
 	exe, err := os.Executable()

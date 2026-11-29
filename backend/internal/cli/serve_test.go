@@ -204,16 +204,28 @@ func TestServeEnvTelemetry(t *testing.T) {
 	}
 }
 
-func TestTelemetryOptedOutReadsAppMarker(t *testing.T) {
+// Fork (FORK.md): without the explicit telemetry_opt_in marker `ao serve`
+// starts its daemons with analytics off; the opt-out marker always wins.
+func TestForkServeTelemetryNeedsExplicitOptIn(t *testing.T) {
 	dir := t.TempDir()
+	if !telemetryOptedOut(dir) {
+		t.Fatal("exporting without an explicit opt-in")
+	}
+	env := envMap(serveEnv(nil, 0, telemetryOptedOut(dir), "1.2.3"))
+	if env["AO_TELEMETRY_REMOTE"] != "off" {
+		t.Fatalf("AO_TELEMETRY_REMOTE = %q without opt-in, want off", env["AO_TELEMETRY_REMOTE"])
+	}
+	if err := os.WriteFile(filepath.Join(dir, "telemetry_opt_in"), []byte("1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if telemetryOptedOut(dir) {
-		t.Fatal("opted out without a marker")
+		t.Fatal("an explicit opt-in was not honoured")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "telemetry_opt_out"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !telemetryOptedOut(dir) {
-		t.Fatal("the app's opt-out marker was not honoured")
+		t.Fatal("the app's opt-out marker was not honoured over an opt-in")
 	}
 }
 
@@ -1165,8 +1177,8 @@ func TestTelemetryOptedOutFailsClosed(t *testing.T) {
 	if !telemetryOptedOut(notADir) {
 		t.Fatal("an opt-out marker that cannot be checked must count as opted out")
 	}
-	if telemetryOptedOut(t.TempDir()) {
-		t.Fatal("a marker known to be absent is not an opt-out")
+	if !telemetryOptedOut(t.TempDir()) {
+		t.Fatal("fork: no explicit opt-in counts as opted out")
 	}
 }
 

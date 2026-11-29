@@ -89,6 +89,14 @@ instead of the sign-in link; pair it by hand, or install nightly. A release with
 `ao remote-host pair` prints the pairing password where a newer one prints a
 pairing code.
 
+> **Icosa2050 fork:** the in-place service update (`setup-self-hosted.sh
+> --upgrade` started from another computer) is disabled, because it fetches
+> upstream's installer and release and would replace the fork on that host.
+> Such hosts show as not updatable from the desktop; update them on the host
+> itself. A remote Mac running the Icosa desktop app still updates through its
+> own (fork) update channel. Auto update remote hosts stays off unless you turn
+> it on.
+
 ### Other install options
 
 **Nightly** (the newest published nightly; experimental):

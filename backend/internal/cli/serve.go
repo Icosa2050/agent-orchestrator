@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -675,13 +674,13 @@ func newServeResult(st daemonStatus, reused bool) serveResult {
 	}
 }
 
-// telemetryOptedOut reports whether the user turned off "Share usage
-// analytics" in the desktop app, which leaves a marker in the data dir.
+// telemetryOptedOut reports whether the daemons `ao serve` starts must not
+// export usage analytics. Fork (FORK.md): analytics need the explicit
+// telemetry_opt_in marker, and the telemetry_opt_out marker always wins, so a
+// missing opt-in, or one that cannot be read, counts as opted out (fails
+// closed). The daemon re-checks the same consent before every send.
 func telemetryOptedOut(dataDir string) bool {
-	_, err := os.Stat(filepath.Join(dataDir, telemetryadapter.OptOutFile))
-	// Only a marker known to be absent means "not opted out"; a permission or
-	// I/O error fails closed.
-	return !errors.Is(err, fs.ErrNotExist)
+	return !telemetryadapter.AnalyticsConsentGranted(dataDir)
 }
 
 // serveEnv builds the daemon's environment from the caller's. It leaves the

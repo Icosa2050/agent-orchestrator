@@ -436,7 +436,8 @@ func TestForkAgentAccountsRequireDeviceCredentials(t *testing.T) {
 	h.router.HandleFunc("/api/v1/agents/accounts/*", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	id, token := h.pair(h.code(), "fork desktop")
 	h.lan.SetAccountTokenHash(mobilebridge.HashPassword("account-secret"))
-	for _, path := range []string{"/api/v1/agents/accounts", "/api/v1/agents/accounts/", "/api/v1/agents/accounts/login", "/api/v1/agents/accounts/sessions/ao-1"} {
+	// Includes upstream #8555's API-key routes, which carry a provider secret.
+	for _, path := range []string{"/api/v1/agents/accounts", "/api/v1/agents/accounts/", "/api/v1/agents/accounts/login", "/api/v1/agents/accounts/sessions/ao-1", "/api/v1/agents/accounts/api-keys", "/api/v1/agents/accounts/acct-1/api-key"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
 			for _, tc := range []struct {
 				name, credential string
@@ -507,6 +508,30 @@ func TestForkUsageRequiresDeviceCredentials(t *testing.T) {
 	}
 	if got, body := h.remote(http.MethodGet, "/api/v1/usage/limit-windows", token, nil); got != http.StatusUnauthorized || body["code"] != "DEVICE_REVOKED" {
 		t.Fatalf("revoked device: %d %v", got, body)
+	}
+}
+
+// Fork (FORK.md): upstream #8789's loopback tunnel reaches every loopback
+// service on the host, so the shared pairing password never opens it; a
+// paired device or the account token does.
+func TestForkLoopbackTunnelRequiresDeviceCredentials(t *testing.T) {
+	h := newPairingHost(t)
+	_, token := h.pair(h.code(), "fork desktop")
+	h.lan.SetAccountTokenHash(mobilebridge.HashPassword("account-secret"))
+	path := loopbackTunnelPath + "?port=9"
+	got, body := h.remote(http.MethodGet, path, "secret12", nil)
+	if got != http.StatusUnauthorized || body["code"] != "DEVICE_CREDENTIAL_REQUIRED" {
+		t.Fatalf("shared password: got %d %v, want 401 DEVICE_CREDENTIAL_REQUIRED", got, body)
+	}
+	// Past auth, a request that is not a WebSocket upgrade is refused by the
+	// tunnel itself, not by the credential rule.
+	for _, credential := range []string{token, "account-secret"} {
+		if got, _ := h.remote(http.MethodGet, path, credential, nil); got != http.StatusBadRequest {
+			t.Fatalf("credential %q: got %d, want the tunnel's 400", credential[:4], got)
+		}
+	}
+	if !requiresDeviceCredential(loopbackTunnelPath) {
+		t.Fatal("requiresDeviceCredential(loopbackTunnelPath) = false")
 	}
 }
 

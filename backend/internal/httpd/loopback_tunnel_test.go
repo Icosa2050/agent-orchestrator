@@ -19,6 +19,9 @@ func startLoopbackLAN(t *testing.T) (*LANManager, int) {
 	t.Helper()
 	st := &authState{}
 	st.setHash(mobilebridge.HashPassword("secret12"))
+	// Fork (FORK.md): the tunnel needs a device credential, not the shared
+	// pairing password; these tests use the account token.
+	st.setAccountHash(mobilebridge.HashPassword("account-secret"))
 	m := NewLANManager(http.NotFoundHandler(), st, 0, slog.Default(), nil)
 	port, err := m.Start(0)
 	if err != nil {
@@ -66,7 +69,10 @@ func TestLoopbackTunnelCarriesBytesForAnAuthorizedClient(t *testing.T) {
 	if _, resp, err := dialLoopbackTunnel(lanPort, echo, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("tunnel without a password: err=%v resp=%v, want 401", err, resp)
 	}
-	conn, _, err := dialLoopbackTunnel(lanPort, echo, "secret12")
+	if _, resp, err := dialLoopbackTunnel(lanPort, echo, "secret12"); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("fork: tunnel with the shared pairing password: err=%v resp=%v, want 401", err, resp)
+	}
+	conn, _, err := dialLoopbackTunnel(lanPort, echo, "account-secret")
 	if err != nil {
 		t.Fatalf("tunnel: %v", err)
 	}
@@ -103,7 +109,7 @@ func TestLoopbackTunnelRefusesBeforeTheUpgrade(t *testing.T) {
 		{"a port nothing listens on", closedPort, http.StatusForbidden, loopbackRefusedHeader},
 		{"port 0", 0, http.StatusBadRequest, ""},
 	} {
-		_, resp, err := dialLoopbackTunnel(lanPort, tc.port, "secret12")
+		_, resp, err := dialLoopbackTunnel(lanPort, tc.port, "account-secret")
 		if err == nil || resp == nil || resp.StatusCode != tc.status {
 			t.Errorf("%s: err=%v resp=%v, want %d", tc.name, err, resp, tc.status)
 			continue
@@ -116,12 +122,12 @@ func TestLoopbackTunnelRefusesBeforeTheUpgrade(t *testing.T) {
 
 func TestLoopbackTunnelClosesWhenThePasswordIsRotated(t *testing.T) {
 	m, lanPort := startLoopbackLAN(t)
-	conn, _, err := dialLoopbackTunnel(lanPort, startEcho(t), "secret12")
+	conn, _, err := dialLoopbackTunnel(lanPort, startEcho(t), "account-secret")
 	if err != nil {
 		t.Fatalf("tunnel: %v", err)
 	}
 	defer conn.Close()
-	m.SetPasswordHash(mobilebridge.HashPassword("rotated1"))
+	m.SetAccountTokenHash(mobilebridge.HashPassword("rotated1"))
 	read := make(chan error, 1)
 	go func() {
 		_, err := conn.Read(make([]byte, 1))
@@ -140,13 +146,14 @@ func TestLoopbackTunnelClosesWhenThePasswordIsRotated(t *testing.T) {
 func TestLoopbackTunnelRefusesAnotherHost(t *testing.T) {
 	m := NewMobileLAN(http.NotFoundHandler(), "h_this", 0, slog.Default(), nil)
 	m.SetPasswordHash(mobilebridge.HashPassword("secret12"))
+	m.SetAccountTokenHash(mobilebridge.HashPassword("account-secret"))
 	lanPort, err := m.Start(0)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	t.Cleanup(func() { _ = m.Stop(context.Background()) })
 	for expected, want := range map[string]int{"h_this": http.StatusSwitchingProtocols, "h_other": http.StatusMisdirectedRequest} {
-		header := http.Header{"Authorization": {"Bearer secret12"}, "X-Ao-Expected-Host-Id": {expected}}
+		header := http.Header{"Authorization": {"Bearer account-secret"}, "X-Ao-Expected-Host-Id": {expected}}
 		ws, resp, _ := websocket.Dial(context.Background(), fmt.Sprintf("ws://127.0.0.1:%d%s?port=%d", lanPort, loopbackTunnelPath, startEcho(t)), &websocket.DialOptions{HTTPHeader: header})
 		if ws != nil {
 			_ = ws.CloseNow()
