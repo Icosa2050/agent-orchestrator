@@ -58,8 +58,8 @@ func (c *Coordinator) deliverRouted(ctx context.Context, projectID domain.Projec
 	return c.deliverClaimed(ctx, target, batch)
 }
 
-// routePiggyback keeps routed reports out of a local Chat turn. The caller
-// holds c.mu, like RunDue's routed delivery. A routed
+// routePiggyback keeps routed reports out of a local Chat turn. It runs
+// without c.mu and takes it only for the acknowledgement bookkeeping. A routed
 // batch is acknowledged and nothing is appended. A router failure defers
 // the batch for RunDue to retry and appends nothing. The user's message is
 // never refused because of routing: a failed release or acknowledgement only
@@ -75,7 +75,9 @@ func (c *Coordinator) routePiggyback(ctx context.Context, batch PreparedBatch) (
 		_ = c.deferRouted(ctx, batch, err)
 	case handled:
 		if nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC()); err == nil {
+			c.mu.Lock()
 			c.noteAcknowledged(batch, nAcked)
+			c.mu.Unlock()
 		}
 	default:
 		return batch, nil

@@ -525,11 +525,12 @@ func (c *Coordinator) PreparePiggyback(ctx context.Context, target domain.Sessio
 		return PreparedBatch{}, nil
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	batch, err := c.claim(ctx, rec.ProjectID)
+	c.mu.Unlock()
 	if err != nil || c.router == nil {
 		return batch, err
 	}
+	// Routed outside c.mu so a slow hand-off never holds up a Chat send.
 	return c.routePiggyback(ctx, batch) // Fork: fleet seam (FORK.md).
 }
 

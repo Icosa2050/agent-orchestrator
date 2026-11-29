@@ -414,3 +414,34 @@ POSIX mode/uid checks cannot establish Windows ACL safety. No Windows profile
 support is claimed until an ACL-based contract is implemented in both readers.
 On Windows, explicit `AO_DATA_DIR`, `AO_RUN_FILE` and `AO_PORT` still win over the
 approved defaults (`~/.ao/dev/data`, `~/.ao/dev/running.json`, port 3002).
+
+## Sync 2026-11-29 additions
+
+- `ao serve` (upstream #8799) starts its daemons with `AO_TELEMETRY_REMOTE=off`
+  unless `telemetry_opt_in` grants consent (the opt-out marker still wins),
+  and so never prints its "shares anonymous usage analytics" notice by
+  default. `TestForkServeTelemetryNeedsExplicitOptIn`.
+- Remote host update (upstream #8446) is off: the self-hosted service path
+  runs upstream's `setup-self-hosted.sh` from OrchestratorInc main and would
+  install upstream's release over a fork host, and the local-distribution app
+  reports its own updates unsupported. `hostupdate.New` selects no update kind
+  (`forkRemoteHostUpdates`); hosts still report their version.
+  `TestForkHostUpdateNeverOffersRemoteUpdates`.
+- The LAN listener's device-credential rule also covers the loopback tunnel
+  `/api/v1/loopback-tunnel` (upstream #8789), which reaches every loopback
+  service on a host. `TestForkLoopbackTunnelRequiresDeviceCredentials`; the
+  accounts test covers upstream #8555's `/api/v1/agents/accounts/api-keys` and
+  `/{id}/api-key`.
+- `remotes:loopbackReach` is gated by host ownership (`requireOwnedHost`), not
+  `requireAccount`, so manual hosts keep working signed out (`remotes-main.test.ts`).
+- Upstream #7942's commit/PR attribution beta defaults off
+  (`TestForkCommitAttributionDefaultsOff`).
+- GitHub CI: upstream #8875 counts current cancelled checks as failing; fork #47
+  still treats a cancelled run that a newer run of the same workflow and event
+  replaced as superseded (pending, not failing). `TestSupersededCancelledRunIsNotACIFailure`.
+- Fork #6 keeps a finished Chat automation worker's session (also when a
+  spawning run is adopted); upstream #8886 closes other finished runs,
+  including a live orchestrator, and releases unfinished ones at the next
+  occurrence.
+- Usage is shown by upstream's footer button (#8996/#9220); the fork's top-nav
+  Usage row was dropped.

@@ -525,9 +525,9 @@ func TestForkLoopbackTunnelRequiresDeviceCredentials(t *testing.T) {
 	}
 	// Past auth, a request that is not a WebSocket upgrade is refused by the
 	// tunnel itself, not by the credential rule.
-	for _, credential := range []string{token, "account-secret"} {
+	for name, credential := range map[string]string{"paired device": token, "account": "account-secret"} {
 		if got, _ := h.remote(http.MethodGet, path, credential, nil); got != http.StatusBadRequest {
-			t.Fatalf("credential %q: got %d, want the tunnel's 400", credential[:4], got)
+			t.Fatalf("%s: got %d, want the tunnel's 400", name, got)
 		}
 	}
 	if !requiresDeviceCredential(loopbackTunnelPath) {

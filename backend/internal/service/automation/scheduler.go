@@ -224,7 +224,10 @@ func (s *Service) completeAndAdoptActive(ctx context.Context, store schedulerSto
 				_, lookupErr = store.MarkAutomationRunRunning(ctx, run.ID, session.ID, now)
 				if lookupErr != nil {
 					problems = append(problems, lookupErr)
-				} else {
+				} else if session.IsTerminated || session.Kind == domain.KindWorker {
+					// Fork #6: settled Chat work completes a live worker's run; a live
+					// orchestrator is left running for the close-and-complete path
+					// below, so the project's next orchestrator can start.
 					if _, lookupErr = store.CompleteAutomationRun(ctx, run.ID, now); lookupErr != nil {
 						problems = append(problems, lookupErr)
 					}

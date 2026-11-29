@@ -37,9 +37,9 @@ bash "$installer" "$@"`
 
 var installerURL = "https://raw.githubusercontent.com/OrchestratorInc/agent-orchestrator/main/scripts/setup-self-hosted.sh"
 
-// forkSelfHostedServiceUpdates stays false in the fork: New never picks the
-// systemd or launchd service kind, so installerURL is never fetched.
-var forkSelfHostedServiceUpdates = false
+// forkRemoteHostUpdates stays false in the fork: New picks no update kind, so
+// installerURL is never fetched and no remote update is offered.
+var forkRemoteHostUpdates = false
 
 // Start refuses with these.
 var (
@@ -104,16 +104,18 @@ type Updater struct {
 // daemon on macOS, or through the service setup-self-hosted.sh installed.
 func New(version, dataDir string, app AppControl) *Updater {
 	u := &Updater{version: version, run: runCommand, getenv: os.Getenv}
+	if !forkRemoteHostUpdates {
+		// Fork (FORK.md): a self-hosted service update runs upstream's
+		// setup-self-hosted.sh from OrchestratorInc main, which installs
+		// upstream's release over a fork host, and the local-distribution
+		// desktop app reports its updates unsupported ("Updates managed
+		// locally"). Every host reports unsupported and is updated on that
+		// computer; its version is still shown.
+		return u
+	}
 	if runtime.GOOS == "darwin" && os.Getenv("AO_OWNER") == "app" && app != nil {
 		u.kind, u.app, u.resultPath, u.restartWait = kindApp, app, filepath.Join(dataDir, resultFile), 2*time.Minute
 		u.loadAppResult()
-		return u
-	}
-	if !forkSelfHostedServiceUpdates {
-		// Fork (FORK.md): a self-hosted service update runs upstream's
-		// setup-self-hosted.sh from OrchestratorInc main, which installs
-		// upstream's release over a fork host. Such hosts report unsupported
-		// and are updated on that computer instead.
 		return u
 	}
 	exe, err := os.Executable()
