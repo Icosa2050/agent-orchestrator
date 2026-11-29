@@ -1,4 +1,4 @@
-import { withoutSameLogins, type AgentAccount, type AgentAccountProvider } from "../hooks/useAgentAccounts";
+import { agentAccountPerToken, withoutSameLogins, type AgentAccount, type AgentAccountProvider } from "../hooks/useAgentAccounts";
 import type { HostId } from "./hosts";
 import type { UsageLimitLogin } from "./usage-limits";
 
@@ -120,7 +120,9 @@ export function buildFleetLimitRows(hosts: readonly FleetHostInput[], now: Date)
 	const merged = new Map<string, Merged>();
 	for (const host of hosts) {
 		const ref: FleetHostRef = { hostId: host.hostId, label: host.label };
-		const accounts = withoutSameLogins([...(host.accounts ?? [])], host.accounts?.find((account) => account.default)?.id);
+		// A per-token (API key) account has no subscription limits (upstream #8555).
+		const subscriptions = (host.accounts ?? []).filter((account) => !agentAccountPerToken(account));
+		const accounts = withoutSameLogins(subscriptions, subscriptions.find((account) => account.default)?.id);
 		const keyById = new Map<string, string>();
 		for (const account of accounts) {
 			const accountKey = keyOf(host.hostId, account);

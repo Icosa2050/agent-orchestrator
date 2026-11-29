@@ -41,8 +41,12 @@ func (c *Coordinator) deliverRouted(ctx context.Context, projectID domain.Projec
 		return c.deferRouted(ctx, batch, err)
 	}
 	if handled {
-		_, err = c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC())
-		return err
+		nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC())
+		if err != nil {
+			return err
+		}
+		c.noteAcknowledged(batch, nAcked)
+		return nil
 	}
 	target, ok, err := c.activeOrchestrator(ctx, projectID)
 	if err != nil {
@@ -54,7 +58,8 @@ func (c *Coordinator) deliverRouted(ctx context.Context, projectID domain.Projec
 	return c.deliverClaimed(ctx, target, batch)
 }
 
-// routePiggyback keeps routed reports out of a local Chat turn. A routed
+// routePiggyback keeps routed reports out of a local Chat turn. The caller
+// holds c.mu, like RunDue's routed delivery. A routed
 // batch is acknowledged and nothing is appended. A router failure defers
 // the batch for RunDue to retry and appends nothing. The user's message is
 // never refused because of routing: a failed release or acknowledgement only
@@ -69,7 +74,9 @@ func (c *Coordinator) routePiggyback(ctx context.Context, batch PreparedBatch) (
 	case err != nil:
 		_ = c.deferRouted(ctx, batch, err)
 	case handled:
-		_, _ = c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC())
+		if nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC()); err == nil {
+			c.noteAcknowledged(batch, nAcked)
+		}
 	default:
 		return batch, nil
 	}
