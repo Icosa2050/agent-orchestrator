@@ -143,10 +143,12 @@ describe("registerRemotesIpc", () => {
 			const capture = vi.fn();
 			setMainErrorSink(capture);
 			const error = new AoError("REMOTES_READ_FAILED", "Could not read remote hosts");
+			// Fork (#14): remotes:list never asks for an account, so the failure
+			// comes from the first thing it reads.
 			registerRemotes(ipc.ipcMain, {
 				file: await tempFile(),
 				registry: new RemoteRegistry(async () => { throw new Error("must not connect"); }),
-				requireAccount: async () => { throw error; },
+				localIdentity: async () => { throw error; },
 			});
 			await expect(ipc.invoke("remotes:list", true)).resolves.toEqual({ code: error.code, message: error.toString() });
 			expect(capture).toHaveBeenCalledExactlyOnceWith({ category: "ipc", reason: "handler", error, detail: "channel:remotes:list" });
@@ -945,10 +947,11 @@ it.each([
 	new LocalIdentityUnavailableError(),
 ])("marks expected remotes:list failures even when the subclass has its own code", async (error) => {
 	const ipc = fakeIpc();
+	// Fork (#14): remotes:list never asks for an account; fail its first read.
 	registerRemotes(ipc.ipcMain, {
 		file: await tempFile(),
 		registry: new RemoteRegistry(async () => { throw new Error("must not connect"); }),
-		requireAccount: async () => { throw error; },
+		localIdentity: async () => { throw error; },
 	});
 	await expect(ipc.invoke("remotes:list", true)).resolves.toEqual({ code: error.code, message: error.toString(), expected: true });
 	await expect(ipc.invoke("remotes:list")).rejects.toBe(error);

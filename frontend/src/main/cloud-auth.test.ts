@@ -566,7 +566,7 @@ describe("native WorkOS authentication", () => {
 
     async function signIn(auth: CloudAuth, code = "code_123") {
       await auth.beginCloudSignIn(dataDir);
-      return auth.handleCloudDeepLink(`ao-app://callback?code=${code}&state=state_123`, dataDir);
+      return auth.handleCloudDeepLink(`icosa-orchestrator://callback?code=${code}&state=state_123`, dataDir);
     }
 
     const outages: Array<[string, () => void]> = [
@@ -656,7 +656,7 @@ describe("native WorkOS authentication", () => {
 
       mocks.authenticateWithCode.mockResolvedValueOnce({ accessToken: ACCESS_TOKEN, refreshToken: "refresh_456", user: OTHER });
       await expect(
-        auth.handleCloudDeepLink("ao-app://callback?code=code_456&state=state_123", dataDir),
+        auth.handleCloudDeepLink("icosa-orchestrator://callback?code=code_456&state=state_123", dataDir),
       ).resolves.toMatchObject({ account: signedInAs("other@example.com") });
       expect(await fileStore()).toMatchObject({ session: { user: { email: "other@example.com" } }, pkce: null });
     });
@@ -1002,7 +1002,7 @@ describe("native WorkOS authentication", () => {
     beforeEach(async () => {
       await beginCloudSignIn(dataDir);
       await handleCloudDeepLink(
-        "ao-app://callback?code=code_123&state=state_123",
+        "icosa-orchestrator://callback?code=code_123&state=state_123",
         dataDir,
       );
       mocks.openExternal.mockClear();
@@ -1088,7 +1088,7 @@ describe("native WorkOS authentication", () => {
       });
       await beginCloudSignIn(dataDir);
       await handleCloudDeepLink(
-        "ao-app://callback?code=code_456&state=state_123",
+        "icosa-orchestrator://callback?code=code_456&state=state_123",
         dataDir,
       );
       const saved = await readFile(storeFile());
@@ -1114,7 +1114,7 @@ describe("native WorkOS authentication", () => {
       });
       await beginCloudSignIn(dataDir);
       await handleCloudDeepLink(
-        "ao-app://callback?code=code_456&state=state_123",
+        "icosa-orchestrator://callback?code=code_456&state=state_123",
         dataDir,
       );
       // WorkOS rotates the token, using up the old one; the read that would
@@ -1148,7 +1148,7 @@ describe("native WorkOS authentication", () => {
         mocks.authenticateWithCode.mockResolvedValueOnce({ ...rotated, accessToken: EXPIRED_ACCESS_TOKEN, refreshToken: "refresh_123" });
         await beginCloudSignIn(dataDir);
         await handleCloudDeepLink(
-          "ao-app://callback?code=code_456&state=state_123",
+          "icosa-orchestrator://callback?code=code_456&state=state_123",
           dataDir,
         );
       });

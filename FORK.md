@@ -159,7 +159,7 @@ counts them together with the fleet seam markers.
 | `ListUsageReportEvents` delegates to `listUsageReportEvents(q)` | `backend/internal/storage/sqlite/store/usage_store.go` | the fork report snapshot runs the upstream report query inside its read transaction |
 | the report test server answers `/api/v1/usage/fork/*` with 404 and the exact-output test drops `ext` | `backend/internal/cli/usage_test.go` | keeps the upstream report tests meaningful with the extra report-ext request |
 | `prices` and `window` added to the `ao usage` tree | `backend/internal/cli/usage.go` | fork CLI commands; `prices` writes and stays local, `window` is remote read-only |
-| `ExitCode` honours an error's own `ExitCode() int` | `backend/internal/cli/root.go` | `ao usage prices --check` exit codes 3 (changed) and 4 (cannot verify) |
+| `ExitCode` honours a fork error's own `ForkExitCode() int` (not `exec.ExitError`) | `backend/internal/cli/root.go` | `ao usage prices --check` exit codes 3 (changed) and 4 (cannot verify) |
 | `ao usage prices`, `prices auto`, `window` listed as user commands | `backend/internal/telemetrymeta/cli.go` | CLI command classification (no telemetry is sent unless consented) |
 | `providers` added to the `ao usage` tree | `backend/internal/cli/usage.go` | `providers status` is remote read-only; `providers enable\|disable` write and stay local |
 | one call each into `writeForkUsageLimits` / `writeForkFleetUsageLimits` for the current `ao usage limits` mode | `backend/internal/cli/usage.go` | provider rows, DeepSeek hint, `--json` keys `providersSchema`/`providers` |

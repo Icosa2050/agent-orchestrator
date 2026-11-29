@@ -82,10 +82,12 @@ func ExitCode(err error) int {
 	if errors.Is(err, datadirlock.ErrLocked) {
 		return exitDataDirLocked
 	}
-	// Fork: usage seam (FORK.md). A command may choose its own exit code.
-	var coded interface{ ExitCode() int }
+	// Fork: usage seam (FORK.md). A fork command may choose its own exit code.
+	// A fork-only method name, so a wrapped subprocess exit (exec.ExitError has
+	// ExitCode()) never becomes ao's exit code.
+	var coded interface{ ForkExitCode() int }
 	if errors.As(err, &coded) {
-		return coded.ExitCode()
+		return coded.ForkExitCode()
 	}
 	return 1
 }

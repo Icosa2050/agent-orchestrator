@@ -1021,22 +1021,18 @@ describe("publish telemetry", () => {
 		expect(JSON.stringify(mocks.capture.mock.calls)).not.toMatch(/report|abc|viewer\.test|sess-|cloud-1/);
 	});
 
-	it("counts the sign-in prompt and the Sign in click, and forgets Publish's sign-in when the popover closes", async () => {
+	// Fork: Publish is not offered while signed out (see "fork signed-out share
+	// availability"), so there is no sign-in prompt to count either.
+	it("offers no Publish and counts no sign-in funnel while signed out", async () => {
 		mocks.status = "unauthenticated";
-		vi.spyOn(aoBridge.cloud, "signIn").mockResolvedValue();
-		const user = userEvent.setup();
+		const signIn = vi.spyOn(aoBridge.cloud, "signIn").mockResolvedValue();
 		renderButton(cloudFile);
-		const trigger = await screen.findByRole("button", { name: "Publish: report.html" });
-		await user.click(trigger);
-		await user.click(await screen.findByRole("button", { name: "Sign in" }));
-		expect(sent("ao.artifacts.publish_clicked")).toEqual([{ already_published: false, signed_in: false }]);
-		expect(sent("ao.artifacts.sign_in_prompt_shown")).toEqual([{ reason: "signed_out" }]);
-		expect(sent("ao.artifacts.sign_in_clicked")).toHaveLength(1);
-		expect(mocks.noteSignIn).toHaveBeenCalledExactlyOnceWith("artifact_publish");
-		expect(mocks.clearSignIn).not.toHaveBeenCalled();
-		await user.keyboard("{Escape}");
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		expect(mocks.clearSignIn).toHaveBeenCalledWith("artifact_publish");
+		await act(async () => { await Promise.resolve(); });
+		expect(screen.queryByRole("button", { name: "Publish: report.html" })).toBeNull();
+		expect(sent("ao.artifacts.publish_clicked")).toEqual([]);
+		expect(sent("ao.artifacts.sign_in_prompt_shown")).toEqual([]);
+		expect(signIn).not.toHaveBeenCalled();
+		expect(mocks.noteSignIn).not.toHaveBeenCalled();
 	});
 
 	it("counts a publish that came back signed out as a failure and an expired session", async () => {

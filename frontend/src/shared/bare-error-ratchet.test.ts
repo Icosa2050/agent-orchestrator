@@ -4,7 +4,11 @@ import path from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
-const BASELINE = 917;
+// Upstream's baseline (917) plus the fork's own bare Errors in fork-owned
+// code (host-launch-profile.ts, local-distribution-ipc.ts and the local-build
+// refusal in cloud-auth.ts), counted at the 2026-11-29 sync. Lower it when
+// those move to AoError; never raise it for new code.
+const BASELINE = 922;
 
 /** Source files the ratchet counts: app code, not tests or their doubles. */
 function isCountedFile(file: string): boolean {
