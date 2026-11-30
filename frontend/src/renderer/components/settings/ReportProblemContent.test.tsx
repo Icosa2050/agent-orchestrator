@@ -26,6 +26,18 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe("Report a problem", () => {
+	// Fork (FORK.md): no upstream contact (orchestrator.inc, untrivial.ai,
+	// Discord) is offered in the local build.
+	it("renders no upstream contact links in the fork build", async () => {
+		renderReport();
+		await waitFor(() => expect(screen.getByRole("link", { name: "GitHub" }).getAttribute("href")).toContain("body="));
+		const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
+		expect(hrefs).toHaveLength(1);
+		expect(new URL(hrefs[0]).pathname).toBe("/Icosa2050/agent-orchestrator/issues/new");
+		for (const href of hrefs) expect(href).not.toMatch(/orchestrator\.inc|untrivial\.ai|discord|mailto:/i);
+		expect(document.body.innerHTML).not.toMatch(/orchestrator\.inc|untrivial\.ai|discord\.gg/i);
+	});
+
 	it("reports each activation once and does not report while inactive", () => {
 		const { rerender } = render(<ReportProblemContent active={false} />);
 		expect(captureRendererEvent).not.toHaveBeenCalled();
@@ -85,10 +97,12 @@ describe("Report a problem", () => {
 	it("shows one action and enabled secondary links", () => {
 		renderReport();
 		expect(screen.getAllByRole("button")).toHaveLength(1);
-		for (const name of ["GitHub", "Discord", "Email"]) expect(screen.getByRole("link", { name })).toHaveAttribute("href");
+		// Fork: only the fork's GitHub issues link in the local build.
+		expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["GitHub"]);
+		expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute("href");
 		expect(screen.getByText("Starts an agent that gathers logs, asks what went wrong and can file the issue for you.")).toBeInTheDocument();
 	});
-	it("prefills GitHub diagnostics and keeps Discord and email as plain links", async () => {
+	it("prefills GitHub diagnostics", async () => {
 		vi.spyOn(aoBridge.app, "getVersion").mockResolvedValue("1.2.3");
 		vi.spyOn(aoBridge.daemon, "getStatus").mockResolvedValue({ state: "ready", message: "Failed /Users/alice/repo token=private" });
 		const open = vi.spyOn(aoBridge.app, "openExternal").mockResolvedValue(undefined);
@@ -100,14 +114,8 @@ describe("Report a problem", () => {
 		expect(url.searchParams.get("body")).toContain("[redacted-local-path]");
 		expect(url.searchParams.get("body")).not.toContain("private");
 		await waitFor(() => expect(captureRendererEvent).toHaveBeenCalledWith("ao.renderer.support_submitted", { destination: "github", outcome: "succeeded" }));
-		for (const [name, href] of [["Discord", "https://discord.gg/WjKNa7EbB8"], ["Email", "mailto:prasad@untrivial.ai?cc=prateek@orchestrator.inc"]]) {
-			expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
-			fireEvent.click(screen.getByRole("link", { name }));
-			expect(open).toHaveBeenLastCalledWith(href);
-			await waitFor(() => expect(captureRendererEvent).toHaveBeenCalledWith("ao.renderer.support_submitted", { destination: name.toLowerCase(), outcome: "succeeded" }));
-		}
 	});
-	it.each(["github", "discord", "email"])("opens the %s link through the desktop bridge and reports failures", async (destination) => {
+	it.each(["github"])("opens the %s link through the desktop bridge and reports failures", async (destination) => {
 		const open = vi.spyOn(aoBridge.app, "openExternal").mockRejectedValue(new Error("blocked"));
 		renderReport();
 		await waitFor(() => expect(screen.getByRole("link", { name: "GitHub" }).getAttribute("href")).toContain("body="));

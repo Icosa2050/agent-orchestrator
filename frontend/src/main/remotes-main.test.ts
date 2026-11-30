@@ -148,6 +148,7 @@ describe("registerRemotesIpc", () => {
 			registerRemotes(ipc.ipcMain, {
 				file: await tempFile(),
 				registry: new RemoteRegistry(async () => { throw new Error("must not connect"); }),
+				requireAccount: async () => { throw new Error("remotes:list must not ask for an account"); },
 				localIdentity: async () => { throw error; },
 			});
 			await expect(ipc.invoke("remotes:list", true)).resolves.toEqual({ code: error.code, message: error.toString() });
@@ -951,7 +952,8 @@ it.each([
 	registerRemotes(ipc.ipcMain, {
 		file: await tempFile(),
 		registry: new RemoteRegistry(async () => { throw new Error("must not connect"); }),
-		localIdentity: async () => { throw error; },
+		requireAccount: async () => { throw new Error("remotes:list must not ask for an account"); },
+				localIdentity: async () => { throw error; },
 	});
 	await expect(ipc.invoke("remotes:list", true)).resolves.toEqual({ code: error.code, message: error.toString(), expected: true });
 	await expect(ipc.invoke("remotes:list")).rejects.toBe(error);

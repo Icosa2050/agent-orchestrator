@@ -445,3 +445,10 @@ approved defaults (`~/.ao/dev/data`, `~/.ao/dev/running.json`, port 3002).
   occurrence.
 - Usage is shown by upstream's footer button (#8996/#9220); the fork's top-nav
   Usage row was dropped.
+- Report a problem (`ReportProblemContent.tsx`) offers only the fork's GitHub
+  issues (Icosa2050/agent-orchestrator) in the local build: upstream's email
+  (untrivial.ai / orchestrator.inc) and Discord entries are filtered out by
+  `renderer/lib/fork-report-links.ts` at a `Fork: report seam (FORK.md)`
+  marker, which the guard counts with the fleet and usage seams. Upstream's
+  list stays inline so its edits keep merging. `fork-report-links.test.ts`,
+  `ReportProblemContent.test.tsx` ("renders no upstream contact links").
