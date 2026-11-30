@@ -320,6 +320,25 @@ oversized and malformed answers), `TestForkUsageSeam*`
 (`./internal/storage/sqlite/store`) and `TestForkUsageWiring*`
 (`./internal/daemon`), all in `protected-tests.sh`.
 
+## Disk-write seam (SSD wear)
+
+The desktop app's Chromium network process stored every polled API response
+in `~/.ao/electron/Cache` and evicted it again at the cache cap (~100 GB of
+writes a day measured on 2026-11-30, mostly the 4.6 MB `GET /api/v1/sessions`
+every ~11 s and full conversation transcripts). The fix lives in
+`backend/internal/httpd/fork_disk_writes.go` and attaches through two lines
+marked `Fork: disk seam (FORK.md)`; the guard counts them with the fleet and
+usage markers.
+
+| Seam | Upstream file | Effect |
+|---|---|---|
+| `r.Use(forkAPINoStore)` after `middleware.RequestID` | `backend/internal/httpd/router.go` | every `/api/v1` response gets `Cache-Control: no-store` unless its handler sets its own Cache-Control (artifact files, preview pages and event streams keep theirs). The two reverse-proxied routes, `/api/v1/sessions/{id}/preview/app/*` and `/agent-browser/*`, get no default: `httputil.ReverseProxy` adds the proxied app's headers, so its own Cache-Control must stay alone (`TestForkDiskKnowsEveryAPIReverseProxy` fails when a new proxy appears). Covers the loopback and the LAN listener (same router); the desktop remote proxy forwards the header unchanged. |
+| `log.Log(..., forkRequestLogLevel(r, status), ...)` | `backend/internal/httpd/log.go` | successful `GET` polls of `/api/v1/awake`, `/awake/observations`, `/mobile/status`, `/mobile/devices`, `/side-chats/launch/state` and `/browser/chrome` log one level below DEBUG, which the daemon logger (configured at DEBUG) drops; errors and all other routes stay INFO. |
+
+Tests: `TestForkDisk*` in `./internal/httpd`, in `protected-tests.sh`. If an
+upstream sync adds its own caching policy for `/api/v1`, keep `no-store` as
+the default for responses without a validator.
+
 ## Upstream-sync review procedure (mandatory)
 
 Never use GitHub's "Sync fork" button, `gh repo sync` or the merge-upstream

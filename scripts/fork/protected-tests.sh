@@ -80,6 +80,7 @@ backend_tests='
 ./internal/observe/usage ^TestForkUsageSeam 1
 ./internal/storage/sqlite/store ^TestForkUsageDeepSeekEvents 1
 ./internal/daemon ^TestForkUsageWiring 2
+./internal/httpd ^TestForkDisk 7
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }

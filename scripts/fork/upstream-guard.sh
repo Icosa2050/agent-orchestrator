@@ -227,9 +227,10 @@ scan_lines "+" "" "$secrets" |
 
 # Fork seams (FORK.md "Fleet seams", "Usage seams"): every "Fork: fleet seam"
 # or "Fork: usage seam" marker line present
+# (and every "Fork: disk seam" line, FORK.md "Disk-write seam")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: (fleet|usage) seam'
+seam_marker='Fork: (fleet|usage|disk) seam'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }
