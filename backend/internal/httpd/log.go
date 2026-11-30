@@ -56,7 +56,7 @@ func requestLoggerWithCapture(log *slog.Logger, sink ports.EventSink, captureHTT
 				if captured.Err != nil && ww.Status() >= http.StatusInternalServerError {
 					attrs = append(attrs, "error", captured.Err)
 				}
-				log.Info("http request", attrs...)
+				log.Log(context.Background(), forkRequestLogLevel(r, ww.Status()), "http request", attrs...) // Fork: disk seam (FORK.md)
 				if status := ww.Status(); status >= http.StatusBadRequest && status < http.StatusInternalServerError {
 					captureFaultCode(r, status, captured, captureHTTPError)
 				}

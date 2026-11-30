@@ -225,11 +225,11 @@ scan_lines "+" "" "$secrets" |
 	scan_lines "+" "" "$optout" | sed 's/^/added    /'
 } | flag "Telemetry opt-out marker / dev-build DSN guard changed"
 
-# Fork seams (FORK.md "Fleet seams", "Usage seams"): every "Fork: fleet seam"
-# or "Fork: usage seam" marker line present
+# Fork seams (FORK.md "Fleet seams", "Usage seams", "Disk-write seam"): every
+# "Fork: fleet seam", "Fork: usage seam" or "Fork: disk seam" marker line present
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: (fleet|usage) seam'
+seam_marker='Fork: (fleet|usage|disk) seam'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }
