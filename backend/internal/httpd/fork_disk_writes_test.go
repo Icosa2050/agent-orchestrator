@@ -6,6 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -145,5 +149,63 @@ func TestForkDiskQuietPollRoutesLogBelowDebug(t *testing.T) {
 	status = http.StatusServiceUnavailable
 	if out := serve(http.MethodGet, "/api/v1/mobile/status"); !strings.Contains(out, "http request") {
 		t.Error("failed GET /api/v1/mobile/status not logged at INFO")
+	}
+}
+
+// The reverse-proxied routes keep exactly the proxied app's own caching:
+// ReverseProxy adds upstream headers, so a preset no-store would sit beside it.
+func TestForkDiskProxiedRoutesKeepUpstreamCacheControl(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		_, _ = w.Write([]byte("asset"))
+	}))
+	defer upstream.Close()
+	target, err := url.Parse(upstream.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := forkAPINoStore(httputil.NewSingleHostReverseProxy(target))
+	for _, path := range []string{"/api/v1/sessions/ao-1/preview/app/main.js", "/api/v1/sessions/ao-1/agent-browser/download/x"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rec.Header().Values("Cache-Control"); len(got) != 1 || got[0] != "public, max-age=31536000, immutable" {
+			t.Errorf("%s: Cache-Control = %q, want only the upstream value", path, got)
+		}
+	}
+	for path, want := range map[string]bool{
+		"/api/v1/sessions/ao-1/preview/app/":          true,
+		"/api/v1/sessions/ao-1/agent-browser/ws/cdp":  true,
+		"/api/v1/sessions/ao-1/preview/app":           false,
+		"/api/v1/sessions/ao-1/conversation":          false,
+		"/api/v1/sessions":                            false,
+		"/api/v1/projects/p/sessions/x/preview/app/a": false,
+	} {
+		if got := forkIsProxiedAPIPath(path); got != want {
+			t.Errorf("forkIsProxiedAPIPath(%q) = %t, want %t", path, got, want)
+		}
+	}
+}
+
+// forkIsProxiedAPIPath lists every httputil.ReverseProxy route under /api/v1.
+// A new one must be added there, or its app's Cache-Control gets a no-store
+// beside it.
+func TestForkDiskKnowsEveryAPIReverseProxy(t *testing.T) {
+	files, err := filepath.Glob("controllers/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count += strings.Count(string(src), "httputil.ReverseProxy{") + strings.Count(string(src), "httputil.NewSingleHostReverseProxy(")
+	}
+	if count != 2 {
+		t.Fatalf("controllers construct %d reverse proxies, forkIsProxiedAPIPath knows 2 (previewApp, agentBrowser): update it", count)
 	}
 }

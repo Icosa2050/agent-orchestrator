@@ -332,7 +332,7 @@ usage markers.
 
 | Seam | Upstream file | Effect |
 |---|---|---|
-| `r.Use(forkAPINoStore)` after `middleware.RequestID` | `backend/internal/httpd/router.go` | every `/api/v1` response gets `Cache-Control: no-store` unless its handler sets its own Cache-Control (artifact files, preview pages and event streams keep theirs). Covers the loopback and the LAN listener (same router); the desktop remote proxy forwards the header unchanged. |
+| `r.Use(forkAPINoStore)` after `middleware.RequestID` | `backend/internal/httpd/router.go` | every `/api/v1` response gets `Cache-Control: no-store` unless its handler sets its own Cache-Control (artifact files, preview pages and event streams keep theirs). The two reverse-proxied routes, `/api/v1/sessions/{id}/preview/app/*` and `/agent-browser/*`, get no default: `httputil.ReverseProxy` adds the proxied app's headers, so its own Cache-Control must stay alone (`TestForkDiskKnowsEveryAPIReverseProxy` fails when a new proxy appears). Covers the loopback and the LAN listener (same router); the desktop remote proxy forwards the header unchanged. |
 | `log.Log(..., forkRequestLogLevel(r, status), ...)` | `backend/internal/httpd/log.go` | successful `GET` polls of `/api/v1/awake`, `/awake/observations`, `/mobile/status`, `/mobile/devices`, `/side-chats/launch/state` and `/browser/chrome` log one level below DEBUG, which the daemon logger (configured at DEBUG) drops; errors and all other routes stay INFO. |
 
 Tests: `TestForkDisk*` in `./internal/httpd`, in `protected-tests.sh`. If an

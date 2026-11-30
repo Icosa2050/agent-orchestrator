@@ -225,8 +225,9 @@ scan_lines "+" "" "$secrets" |
 	scan_lines "+" "" "$optout" | sed 's/^/added    /'
 } | flag "Telemetry opt-out marker / dev-build DSN guard changed"
 
-# Fork seams (FORK.md "Fleet seams", "Usage seams", "Disk-write seam"): every
-# "Fork: fleet seam", "Fork: usage seam" or "Fork: disk seam" marker line present
+# Fork seams (FORK.md "Fleet seams", "Usage seams"): every "Fork: fleet seam"
+# or "Fork: usage seam" marker line present
+# (and every "Fork: disk seam" line, FORK.md "Disk-write seam")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
 seam_marker='Fork: (fleet|usage|disk) seam'

@@ -21,9 +21,13 @@ import (
 // artifact files and preview pages, "no-cache" on event streams) replaces the
 // default. The router serves the loopback and the LAN listener alike, and the
 // desktop remote proxy forwards response headers unchanged.
+//
+// The two reverse proxies under /api/v1 are left alone: httputil.ReverseProxy
+// adds the upstream app's headers to these, so a preset no-store would sit next
+// to the proxied app's own Cache-Control and override it.
 func forkAPINoStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if forkIsAPIPath(r.URL.Path) && w.Header().Get("Cache-Control") == "" {
+		if forkIsAPIPath(r.URL.Path) && !forkIsProxiedAPIPath(r.URL.Path) && w.Header().Get("Cache-Control") == "" {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)
@@ -32,6 +36,19 @@ func forkAPINoStore(next http.Handler) http.Handler {
 
 func forkIsAPIPath(path string) bool {
 	return path == "/api/v1" || strings.HasPrefix(path, "/api/v1/")
+}
+
+// forkIsProxiedAPIPath matches /api/v1/sessions/{sessionId}/preview/app/* and
+// /api/v1/sessions/{sessionId}/agent-browser/*, the routes served by
+// httputil.ReverseProxy (controllers.SessionsController previewApp and
+// agentBrowser).
+func forkIsProxiedAPIPath(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/api/v1/sessions/")
+	if !ok {
+		return false
+	}
+	_, tail, ok := strings.Cut(rest, "/")
+	return ok && (strings.HasPrefix(tail, "preview/app/") || strings.HasPrefix(tail, "agent-browser/"))
 }
 
 // forkQuietPollPaths are read-only routes the renderer polls every few
