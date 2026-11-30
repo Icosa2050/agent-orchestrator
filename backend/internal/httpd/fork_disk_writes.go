@@ -22,7 +22,7 @@ import (
 // default. The router serves the loopback and the LAN listener alike, and the
 // desktop remote proxy forwards response headers unchanged.
 //
-// The two reverse proxies under /api/v1 are left alone: httputil.ReverseProxy
+// The three reverse proxies under /api/v1 are left alone: httputil.ReverseProxy
 // adds the upstream app's headers to these, so a preset no-store would sit next
 // to the proxied app's own Cache-Control and override it.
 func forkAPINoStore(next http.Handler) http.Handler {
@@ -38,17 +38,19 @@ func forkIsAPIPath(path string) bool {
 	return path == "/api/v1" || strings.HasPrefix(path, "/api/v1/")
 }
 
-// forkIsProxiedAPIPath matches /api/v1/sessions/{sessionId}/preview/app/* and
-// /api/v1/sessions/{sessionId}/agent-browser/*, the routes served by
+// forkIsProxiedAPIPath matches /api/v1/sessions/{sessionId}/preview/app/*,
+// /api/v1/sessions/{sessionId}/agent-browser/* and
+// /api/v1/sessions/{sessionId}/device/hub/*, the routes served by
 // httputil.ReverseProxy (controllers.SessionsController previewApp and
-// agentBrowser).
+// agentBrowser, controllers.DevicesController's device hub, upstream sync
+// 2026-11-29).
 func forkIsProxiedAPIPath(path string) bool {
 	rest, ok := strings.CutPrefix(path, "/api/v1/sessions/")
 	if !ok {
 		return false
 	}
 	_, tail, ok := strings.Cut(rest, "/")
-	return ok && (strings.HasPrefix(tail, "preview/app/") || strings.HasPrefix(tail, "agent-browser/"))
+	return ok && (strings.HasPrefix(tail, "preview/app/") || strings.HasPrefix(tail, "agent-browser/") || strings.HasPrefix(tail, "device/hub/"))
 }
 
 // forkQuietPollPaths are read-only routes the renderer polls every few

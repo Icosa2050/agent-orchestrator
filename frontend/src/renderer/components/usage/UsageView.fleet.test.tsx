@@ -199,7 +199,7 @@ describe("UsageView fleet limits", () => {
 		const client = new QueryClient();
 		const readAt = new Date(now - 10_000).toISOString();
 		const hosts = [{ hostId: "local" }, { hostId: "host-a", label: "MacStudio" }, { hostId: "host-b", label: "mac-mini m6" }, { hostId: "host-x", label: " " }];
-		const account = { id: "x", provider: "claude", default: true, device: false, loggedIn: true, signedIn: true } as const;
+		const account = { id: "x", provider: "claude", kind: "subscription", default: true, device: false, loggedIn: true, signedIn: true } as const;
 		render(<QueryClientProvider client={client}><UsageFleetLimits showHosts now={new Date(now)} hosts={hosts.map((host) => ({ ...host, state: { kind: "ok" } }))} rows={[{
 			key: "k", accountKey: "k", provider: "claude", email: "me@example.com", plan: "max", account, hosts,
 			window: { id: "seven_day", label: "Weekly", kind: "weekly", model: null },

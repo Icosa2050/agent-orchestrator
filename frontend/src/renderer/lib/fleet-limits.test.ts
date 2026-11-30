@@ -7,7 +7,7 @@ const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toIS
 const ahead = (hours: number) => new Date(now.getTime() + hours * 3_600_000).toISOString();
 
 function account(overrides: Partial<AgentAccount>): AgentAccount {
-	return { id: "a", provider: "claude", default: false, device: false, loggedIn: true, signedIn: true, ...overrides };
+	return { id: "a", provider: "claude", kind: "subscription", default: false, device: false, loggedIn: true, signedIn: true, ...overrides };
 }
 
 const ok = { kind: "ok" } as const;
@@ -24,6 +24,16 @@ describe("buildFleetLimitRows", () => {
 		expect(weekly.hosts.map((host) => host.hostId)).toEqual(["a", "b"]);
 		// The 5h window already reset: its old level is not shown.
 		expect(fiveHour).toMatchObject({ window: { kind: "5h" }, usedPercent: null, resetPassed: true, readOn: { hostId: "b" } });
+	});
+
+	it("leaves out API key accounts, which have no limits", () => {
+		const rows = buildFleetLimitRows([
+			{ hostId: "a", label: "A", state: ok, accounts: [
+				account({ id: "claude-a", default: true, email: "me@example.com", limits: { fetchedAt: ago(2), windows: [{ id: "seven_day", label: "Weekly", usedPercent: 30, resetsAt: ahead(48), durationMinutes: 10080 }] } }),
+				account({ id: "claude-key", kind: "api_key", email: "key@example.com", limits: { fetchedAt: ago(2), windows: [{ id: "seven_day", label: "Weekly", usedPercent: 99, resetsAt: ahead(48), durationMinutes: 10080 }] } }),
+			] },
+		], now);
+		expect(rows.map((row) => row.email)).toEqual(["me@example.com"]);
 	});
 
 	it("takes a newer limit-history reading for an account the host lists", () => {

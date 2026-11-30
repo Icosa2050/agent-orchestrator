@@ -65,7 +65,7 @@ func TestReadModelReviewPendingIsNotIdle(t *testing.T) {
 	}
 
 	st.reviewRuns["mer-1"] = []domain.CurrentHeadReviewRun{{
-		SessionID: "mer-1", PRURL: "pr1", ID: "run-1", Harness: "claude-code", Status: domain.ReviewRunComplete,
+		SessionID: "mer-1", PRURL: "pr1", ID: "run-1", Harness: "claude-code", Status: domain.ReviewRunCompleted,
 	}}
 	got, err = svc.Get(context.Background(), "mer-1")
 	if err != nil {

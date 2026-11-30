@@ -29,9 +29,9 @@ type codedError struct {
 	err  error
 }
 
-func (e codedError) Error() string { return e.err.Error() }
-func (e codedError) Unwrap() error { return e.err }
-func (e codedError) ExitCode() int { return e.code }
+func (e codedError) Error() string     { return e.err.Error() }
+func (e codedError) Unwrap() error     { return e.err }
+func (e codedError) ForkExitCode() int { return e.code }
 
 type forkRates struct {
 	CacheHit  string `json:"cacheHit"`

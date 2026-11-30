@@ -40,6 +40,7 @@ src/main/telemetry-identity.test.ts 20
 src/main/fork-telemetry-defaults.test.ts 8
 src/main/fork-version-floor.test.ts 2
 src/renderer/fork-local-usage.test.tsx 5
+src/renderer/lib/fork-report-links.test.ts 2
 src/main/telemetry-policy-file.test.ts 12
 src/shared/telemetry-policy.test.ts 18
 src/main/desktop-telemetry-controller.test.ts 20
@@ -53,7 +54,7 @@ src/main/cloud-folder-push.test.ts 84
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
 backend_tests='
 ./internal/httpd ^(TestLAN|TestMobileLAN|TestAccountTokenIssuanceReturnsThroughRealLANListener) 29
-./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials) 3
+./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials|TestForkLoopbackTunnel) 4
 ./internal/httpd/controllers ^(TestLANOnly|TestTunnelOnly|TestMobileStatus) 19
 ./internal/cli ^TestRemoteHost 7
 ./internal/config ^TestForkHostLaunchProfile 4
@@ -62,6 +63,9 @@ backend_tests='
 ./internal/daemon ^TestPublishRemoteHost 1
 ./internal/daemon ^(TestOptOut|TestForkDefaultPolicy) 5
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
+./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1
+./internal/cli ^TestForkServeTelemetryNeedsExplicitOptIn$ 1
+./internal/hostupdate ^TestForkHostUpdate 1
 ./internal/service/session ^TestDeleteExpired 1
 ./internal/mobilebridge . 116
 ./internal/httpd ^(TestForkFleet|TestForkOnDevicePaired|TestForkDeviceToken) 9

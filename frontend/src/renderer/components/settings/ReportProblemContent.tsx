@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { aoBridge } from "../../lib/bridge";
+import { forkReportProblemLinks } from "../../lib/fork-report-links";
 import { collectReportProblemDiagnostics, reportProblemDestinationUrl, startProblemReport } from "../../lib/report-problem";
 import { useShell } from "../../lib/shell-context";
 import { captureRendererEvent } from "../../lib/telemetry";
@@ -36,10 +37,11 @@ export function ReportProblemContent({ active }: { active: boolean }) {
 			</Button>
 			{error ? <p role="alert" className="text-sm text-error">{error}</p> : null}
 			<div className="flex flex-wrap gap-4 text-sm">
-				{([
+				{/* Fork: report seam (FORK.md). Only the fork's GitHub issues in the local build. */}
+				{forkReportProblemLinks([
 					["report.github", githubUrl, "github"],
 					["report.discord", "https://discord.gg/WjKNa7EbB8", "discord"],
-					["report.email", "mailto:prasad@untrivial.ai?cc=prateek@untrivial.ai", "email"],
+					["report.email", "mailto:prasad@untrivial.ai?cc=prateek@orchestrator.inc", "email"],
 				] as const).map(([label, href, destination]) => (
 					<a key={label} href={href} className="text-muted-foreground underline-offset-2 hover:underline"
 						onClick={(event) => {

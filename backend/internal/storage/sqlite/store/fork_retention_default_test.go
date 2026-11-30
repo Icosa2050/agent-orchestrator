@@ -19,3 +19,17 @@ func TestForkSessionRetentionDefaultsToKeep(t *testing.T) {
 		t.Fatalf("SessionRetentionDays = %d on a fresh database; want 0 (keep archived sessions)", settings.SessionRetentionDays)
 	}
 }
+
+// Fork (FORK.md): upstream #7942's "credit Orchestrator on commits and PRs"
+// beta stays off on a fresh database, so sessions add no Co-authored-by:
+// Orchestrator trailer or PR footer unless the user turns it on.
+func TestForkCommitAttributionDefaultsOff(t *testing.T) {
+	s := newTestStore(t)
+	settings, err := s.GetAppSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.CommitAttribution {
+		t.Fatal("CommitAttribution is on for a fresh database; want off")
+	}
+}

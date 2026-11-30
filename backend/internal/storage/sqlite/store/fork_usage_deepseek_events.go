@@ -84,7 +84,7 @@ func (s *Store) ListForkUsageReportSnapshot(ctx context.Context, since, until ti
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := s.listUsageReportEvents(ctx, s.qr.WithTx(tx), since, until)
+	all, err := s.listUsageReportEvents(ctx, s.txQueries(tx), since, until)
 	if err != nil {
 		return nil, nil, err
 	}

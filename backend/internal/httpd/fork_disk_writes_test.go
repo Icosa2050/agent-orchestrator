@@ -165,7 +165,7 @@ func TestForkDiskProxiedRoutesKeepUpstreamCacheControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := forkAPINoStore(httputil.NewSingleHostReverseProxy(target))
-	for _, path := range []string{"/api/v1/sessions/ao-1/preview/app/main.js", "/api/v1/sessions/ao-1/agent-browser/download/x"} {
+	for _, path := range []string{"/api/v1/sessions/ao-1/preview/app/main.js", "/api/v1/sessions/ao-1/agent-browser/download/x", "/api/v1/sessions/ao-1/device/hub/stream"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if got := rec.Header().Values("Cache-Control"); len(got) != 1 || got[0] != "public, max-age=31536000, immutable" {
@@ -175,6 +175,8 @@ func TestForkDiskProxiedRoutesKeepUpstreamCacheControl(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/api/v1/sessions/ao-1/preview/app/":          true,
 		"/api/v1/sessions/ao-1/agent-browser/ws/cdp":  true,
+		"/api/v1/sessions/ao-1/device/hub/stream":     true,
+		"/api/v1/sessions/ao-1/device/screenshot":     false,
 		"/api/v1/sessions/ao-1/preview/app":           false,
 		"/api/v1/sessions/ao-1/conversation":          false,
 		"/api/v1/sessions":                            false,
@@ -205,7 +207,7 @@ func TestForkDiskKnowsEveryAPIReverseProxy(t *testing.T) {
 		}
 		count += strings.Count(string(src), "httputil.ReverseProxy{") + strings.Count(string(src), "httputil.NewSingleHostReverseProxy(")
 	}
-	if count != 2 {
-		t.Fatalf("controllers construct %d reverse proxies, forkIsProxiedAPIPath knows 2 (previewApp, agentBrowser): update it", count)
+	if count != 3 {
+		t.Fatalf("controllers construct %d reverse proxies, forkIsProxiedAPIPath knows 3 (previewApp, agentBrowser, device hub): update it", count)
 	}
 }

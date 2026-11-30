@@ -31,7 +31,7 @@ func deriveBackgroundWork(
 	// something the session waits on.
 	if rec.AutoInjectReview {
 		for _, run := range runs {
-			if run.Status == domain.ReviewRunRunning {
+			if run.Status.IsActive() {
 				items = append(items, domain.BackgroundWorkItem{
 					Kind: domain.BackgroundWorkReview, ID: run.ID, Type: string(run.Harness),
 				})
