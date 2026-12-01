@@ -17,10 +17,6 @@ import (
 
 const memcodeImportFixture = `{"session_id":"sess_01234567","saved_at":"2026-11-01T10:00:00Z","messages":[{"role":"system","content":[{"type":"text","text":"hidden instructions"}]},{"role":"user","content":[{"type":"text","text":"make a greeting"}]},{"role":"assistant","content":[{"type":"thinking","thinking":"private thought"},{"type":"text","text":"Hello"},{"type":"tool_use","name":"bash","input":{"command":"private command"}}]},{"role":"user","content":[{"type":"tool_result","content":"private result"}]}]}`
 
-// memcodeFixtureNow is a day after memcodeImportFixture's saved_at, so Scan's
-// recentDays window does not age the fixture out as the calendar moves on.
-func memcodeFixtureNow() time.Time { return time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC) }
-
 func TestMemcodeDiscoversOnlyResumableProjectHistory(t *testing.T) {
 	project := t.TempDir()
 	path := writeFile(t, filepath.Join(project, ".memcode", "sessions", "sess_01234567", "messages.json"), memcodeImportFixture)
@@ -49,7 +45,7 @@ func TestMemcodeRegisteredProjectNativeTerminalImportAndRefresh(t *testing.T) {
 	st := &importStore{projects: []domain.ProjectRecord{{ID: "repo", Path: project}}}
 	svc := New(st, "", chatSupported)
 	svc.roots = map[domain.AgentHarness]string{}
-	svc.now = memcodeFixtureNow // the fixture's saved_at must stay within recentDays
+	svc.now = func() time.Time { return time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC) }
 	preview, err := svc.Scan(context.Background())
 	if err != nil || len(preview.Candidates) != 1 || preview.Candidates[0].Harness != domain.HarnessMemcode || preview.Candidates[0].ProjectID != "repo" {
 		t.Fatalf("registered native scan = %+v, %v", preview, err)
@@ -91,7 +87,7 @@ func TestMemcodeImportRejectsSameSizeSourceChangeAfterSelection(t *testing.T) {
 	st := &importStore{projects: []domain.ProjectRecord{{ID: "repo", Path: project}}}
 	svc := New(st, "", chatSupported)
 	svc.roots = map[domain.AgentHarness]string{}
-	svc.now = memcodeFixtureNow // the fixture's saved_at must stay within recentDays
+	svc.now = func() time.Time { return time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC) }
 	preview, err := svc.Scan(context.Background())
 	if err != nil || len(preview.Candidates) != 1 {
 		t.Fatalf("scan = %+v, %v", preview, err)
