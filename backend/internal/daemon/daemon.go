@@ -938,6 +938,7 @@ func Run(buildVersion string) (retErr error) {
 	// Fork: usage seam (FORK.md): the DeepSeek price book, its daily page check and the report extension.
 	forkUsage := startForkUsage(ctx, forkUsageConfig{DataDir: cfg.DataDir, Logger: log, Store: store})
 	defer forkUsage.stop()
+	defer startForkRetention(ctx, cfg.DataDir, store, log)() // Fork: retention seam (FORK.md): provider-event archive retention.
 
 	reportCoordinator = reportsvc.NewCoordinator(reportsvc.CoordinatorDeps{
 		Store:    store,

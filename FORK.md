@@ -339,6 +339,56 @@ Tests: `TestForkDisk*` in `./internal/httpd`, in `protected-tests.sh`. If an
 upstream sync adds its own caching policy for `/api/v1`, keep `no-store` as
 the default for responses without a validator.
 
+## Provider event retention
+
+`conversation_provider_events` is the raw provider-event archive (one row per
+streamed delta). Nothing in the transcript reads it (see the design note in
+the PR); on the MacBook it held 3.4 GB of a 5.4 GB `ao.db`. A fork-only daily
+job deletes the archive of sessions **terminated** more than
+`provider_event_retention_days` ago. Owner decision 2026-11-30: on in the
+fork build, 7 days.
+
+- Setting: `$AO_DATA_DIR/fork-retention.json`,
+  `{"provider_event_retention_days": 7}`. Missing file or key = 7; `0` keeps
+  everything; read at every run (no restart). An unreadable, malformed or
+  out-of-range file (0..3650) skips the run with a WARN and deletes nothing.
+  No migration, no `app_settings` column.
+- Scope: rows whose session is terminated (`terminated_at`, or `updated_at`
+  for rows archived before that column) at or before now − N days, and only
+  when every session the row's conversation belongs to (owner, current
+  session, reviewed session of a reviewer conversation) is in that set, so a
+  handed-off or restored conversation keeps its archive. The last
+  `turn.completed` row of each conversation branch is always kept
+  (`SelectVerifiedAuthenticationTurn` evidence). Sessions, conversations,
+  turns, activities, worktrees, artifacts and `session_retention_days` are
+  never touched.
+- Pacing: first run 15–30 min after start, then every 24 h; 500 rows per
+  short write transaction under the store write lock; between batches it
+  sleeps at least 100 ms and at least as long as the batch took; before every
+  batch and vacuum step it waits (re-checking every minute) until the daemon
+  is idle: no provider event received for 2 min and no live session marked
+  `active` with activity in the last 30 min. Reviewer activity states are not
+  used: ended reviews are left `active` in real databases (59 of 61 on the
+  owner's host on 2026-12-02), and a chat reviewer's turn writes provider
+  events anyway.
+- Space: `ao.db` is already `auto_vacuum = INCREMENTAL` (upstream migration
+  `20261028124744441`), so the job returns free pages with
+  `PRAGMA incremental_vacuum(1024)` steps, under the same idle and pacing rule,
+  and only when free disk ≥ the database size. No full `VACUUM`. Freed pages
+  that are not returned stay on the freelist and are reused by new inserts.
+- One INFO line per run: `provider event retention retention_days=…
+  sessions=… rows_deleted=… freed_bytes=… reclaimed_bytes=… db_bytes=…
+  vacuum=… duration=…`.
+
+Code: `backend/internal/forkretention/`, `backend/internal/daemon/fork_retention_wiring.go`,
+`backend/internal/storage/sqlite/store/fork_provider_event_retention.go`. It
+attaches through one line in `backend/internal/daemon/daemon.go` marked
+`Fork: retention seam (FORK.md)`; the guard counts it with the other seam
+markers. Tests: `./internal/forkretention` (all),
+`TestForkProviderEventRetention*` (`./internal/storage/sqlite/store`, fails if
+upstream renames a column the purge reads), `TestForkRetentionWiring*`
+(`./internal/daemon`), all in `protected-tests.sh`.
+
 ## Upstream-sync review procedure (mandatory)
 
 Never use GitHub's "Sync fork" button, `gh repo sync` or the merge-upstream

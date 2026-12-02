@@ -30,7 +30,7 @@ g add -A && g commit -qm upstream
 upstream=$(g rev-parse HEAD)
 
 # Fork main adds a seam.
-printf 'package httpd\n\n// Fork: fleet seam (FORK.md).\nfunc mount() {}\n' >"$repo/backend/internal/httpd/router.go"
+printf 'package httpd\n\n// Fork: fleet seam (FORK.md).\n// Fork: retention seam (FORK.md).\nfunc mount() {}\n' >"$repo/backend/internal/httpd/router.go"
 g commit -qam "fork seam"
 fork=$(g rev-parse HEAD)
 
@@ -55,13 +55,13 @@ printf 'package httpd\n\nfunc mount() {}\n' >"$repo/backend/internal/httpd/route
 g commit -qam "resolve conflict, dropping the seam"
 code=$(run "$fork..drop")
 [ "$code" = 2 ] || fail "dropped seam: exit $code, want 2"
-grep -A3 "### $section" "$repo.out" | grep -q 'backend/internal/httpd/router.go: 1 -> 0 markers' || fail "dropped seam not reported: $(cat "$repo.out")"
+grep -A3 "### $section" "$repo.out" | grep -q 'backend/internal/httpd/router.go: 2 -> 0 markers' || fail "dropped seam not reported: $(cat "$repo.out")"
 
 # Deleting the file is flagged too.
 g checkout -q -b delete "$fork"
 g rm -q backend/internal/httpd/router.go && g commit -qm "delete"
 run "$fork..delete" >/dev/null
-grep -A3 "### $section" "$repo.out" | grep -q 'router.go: 1 -> 0 markers' || fail "deleted seam file not reported: $(cat "$repo.out")"
+grep -A3 "### $section" "$repo.out" | grep -q 'router.go: 2 -> 0 markers' || fail "deleted seam file not reported: $(cat "$repo.out")"
 
 rm -f "$repo.out"
 echo "upstream-guard.test: ok"
