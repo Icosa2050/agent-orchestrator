@@ -41,6 +41,7 @@ merge_base=$(git merge-base "$base_sha" "$head_sha") || { echo "upstream-guard: 
 protected_paths='
 frontend/src/main/remotes-
 frontend/src/main/remote-proxy
+frontend/src/main/fork-remote-proxy-no-store
 frontend/src/renderer/components/settings/RemoteHostsSettings
 frontend/src/renderer/components/RemoteHostsSection
 frontend/src/renderer/hooks/useRemoteHosts

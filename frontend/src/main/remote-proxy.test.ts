@@ -111,6 +111,55 @@ describe("startRemoteProxy", () => {
 		expect(response.headers.get("access-control-allow-origin")).toBe("app://renderer");
 	});
 
+	// Fork: disk seam (FORK.md). A host without the daemon's no-store default
+	// must not let Chromium disk-cache polled API JSON through this proxy.
+	it("marks API responses without Cache-Control as no-store (fork disk seam)", async () => {
+		const { port } = await startUpstream(() => ({ status: 200, body: '{"sessions":[]}' }));
+		proxy = await startRemoteProxy({ label: "box", url: `http://127.0.0.1:${port}/ao`, password: "pw" });
+		for (const path of ["/api/v1/sessions?project=p", "/api/v1/projects", "/api/v1/sessions/ao-1/messages"]) {
+			const response = await fetch(`${proxy.base}${path}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get("cache-control"), path).toBe("no-store");
+			expect(await response.json()).toEqual({ sessions: [] });
+		}
+	});
+
+	it("keeps an upstream Cache-Control on API responses (fork disk seam)", async () => {
+		const { port } = await startUpstream((request) => ({
+			status: 200,
+			body: "{}",
+			headers: { "cache-control": request.url?.includes("events") ? "no-cache" : "private, max-age=5" },
+		}));
+		proxy = await startRemoteProxy({ label: "box", url: `http://127.0.0.1:${port}`, password: "pw" });
+		expect((await fetch(`${proxy.base}/api/v1/projects`)).headers.get("cache-control")).toBe("private, max-age=5");
+		expect((await fetch(`${proxy.base}/api/v1/events-probe`)).headers.get("cache-control")).toBe("no-cache");
+	});
+
+	it("leaves non-API, preview-file and reverse-proxied routes untouched (fork disk seam)", async () => {
+		const { port } = await startUpstream(() => ({ status: 200, body: "ok" }));
+		proxy = await startRemoteProxy({ label: "box", url: `http://127.0.0.1:${port}`, password: "pw" });
+		for (const path of [
+			"/healthz",
+			"/api/v2/projects",
+			"/api/v1x",
+			"/api/v1/sessions/ao-1/preview/files/index.html",
+			"/api/v1/sessions/ao-1/preview/app/index.html",
+			"/api/v1/sessions/ao-1/agent-browser/stats",
+			"/api/v1/sessions/ao-1/device/hub/x",
+		]) {
+			const response = await fetch(`${proxy.base}${path}`);
+			expect(response.status, path).toBe(200);
+			expect(response.headers.get("cache-control"), path).toBeNull();
+			await response.arrayBuffer();
+		}
+		// A preview origin (kind set) relays the host's headers as they are.
+		const preview = new URL(proxy.previewUrl("ao-1", "http://localhost:5173/"));
+		const headers = await new Promise<IncomingMessage["headers"]>((resolve, reject) => {
+			previewRequest(preview, { path: "/", method: "GET" }, (res) => { res.resume(); resolve(res.headers); }).on("error", reject).end();
+		});
+		expect(headers["cache-control"]).toBeUndefined();
+	});
+
 	it("allows only no-Origin GET/HEAD render documents through the control proxy", async () => {
 		const { port, seen } = await startUpstream(() => ({ status: 200, body: "<p>render</p>" }));
 		proxy = await startRemoteProxy({ label: "box", url: `http://127.0.0.1:${port}`, password: "pw" });

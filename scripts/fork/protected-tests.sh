@@ -29,7 +29,8 @@ src/renderer/components/ShareArtifactPopover.test.tsx 68
 src/main/remotes-main.test.ts 41
 src/main/remotes-ipc.test.ts 8
 src/main/remotes-store.test.ts 22
-src/main/remote-proxy.test.ts 76
+src/main/remote-proxy.test.ts 79
+src/main/fork-remote-proxy-no-store.test.ts 21
 src/renderer/components/settings/RemoteHostsSettings.test.tsx 12
 src/renderer/components/RemoteHostsSection.test.tsx 1
 src/renderer/hooks/useRemoteHosts.test.tsx 15
