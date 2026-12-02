@@ -144,18 +144,17 @@ func TestForkRetentionBoundariesDefaultSevenDays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Days != DefaultDays || res.Sessions != 2 || res.Rows != 12 {
-		t.Fatalf("result = %+v, want 2 sessions and 12 rows at the default %d days", res, DefaultDays)
+	if res.Days != DefaultDays || res.Sessions != 2 || res.Rows != 10 {
+		t.Fatalf("result = %+v, want 2 sessions and 10 rows at the default %d days", res, DefaultDays)
 	}
-	for id, want := range map[domain.SessionID]int{live: 7, six: 7, eight: 1, exact: 1} {
+	for id, want := range map[domain.SessionID]int{live: 7, six: 7, eight: 2, exact: 2} {
 		if got := f.events(id); got != want {
 			t.Fatalf("session %s keeps %d events, want %d", id, got, want)
 		}
 	}
-	// The one kept is the last turn.completed.
-	if n := f.count(`SELECT COUNT(*) FROM conversation_provider_events WHERE session_id = ? AND method = 'turn.completed'
-		AND id = (SELECT MAX(id) FROM conversation_provider_events WHERE session_id = ?)`, eight, eight); n != 1 {
-		t.Fatal("the last turn.completed row was not kept")
+	// The ones kept are the turn.completed rows.
+	if n := f.count(`SELECT COUNT(*) FROM conversation_provider_events WHERE session_id = ? AND method = 'turn.completed'`, eight); n != 2 {
+		t.Fatalf("kept %d turn.completed rows, want 2", n)
 	}
 	// Nothing outside the archive changes.
 	if n := f.count(`SELECT COUNT(*) FROM sessions`); n != 4 {
@@ -168,7 +167,7 @@ func TestForkRetentionBoundariesDefaultSevenDays(t *testing.T) {
 		t.Fatalf("session_retention_days = %d, want untouched 0", n)
 	}
 	log := f.logs.String()
-	if strings.Count(log, "level=INFO") != 1 || !strings.Contains(log, "rows_deleted=12") || !strings.Contains(log, "duration=") {
+	if strings.Count(log, "level=INFO") != 1 || !strings.Contains(log, "rows_deleted=10") || !strings.Contains(log, "duration=") {
 		t.Fatalf("want one INFO line with rows and duration, got:\n%s", log)
 	}
 }
@@ -193,7 +192,7 @@ func TestForkRetentionSettingDays(t *testing.T) {
 	if _, err := f.service(Config{}).RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.events(five); got != 1 {
+	if got := f.events(five); got != 2 {
 		t.Fatalf("3-day setting kept %d events of a session ended 5 days ago", got)
 	}
 }
@@ -218,7 +217,8 @@ func TestForkRetentionBadSettingDeletesNothing(t *testing.T) {
 
 func TestForkRetentionBatchesAndWaitsForIdle(t *testing.T) {
 	f := newFixture(t)
-	old := f.session(9, `{}`, 8*day) // 10 rows to delete
+	old := f.session(9, `{}`, 8*day)  // 9 rows to delete
+	old2 := f.session(1, `{}`, 8*day) // 1 row to delete
 	busy := f.session(0, `{}`, -1)
 	// A live session mid-turn a minute ago, then (after one idle wait) a
 	// provider event 90 s ago, then quiet.
@@ -240,12 +240,13 @@ func TestForkRetentionBatchesAndWaitsForIdle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Rows != 10 || f.events(old) != 1 {
-		t.Fatalf("result %+v, kept %d", res, f.events(old))
+	if res.Rows != 10 || res.Sessions != 2 || f.events(old) != 2 || f.events(old2) != 2 {
+		t.Fatalf("result %+v, kept %d and %d", res, f.events(old), f.events(old2))
 	}
 	// Two idle waits (active session, then a recent event; a session stuck in
-	// "active" for 31 minutes no longer counts), then batches of 4, 4 and 2
-	// with a pause after each full batch.
+	// "active" for 31 minutes no longer counts), then batches of 4, 4 and 1
+	// for the first session and 1 for the second, with a pause after every
+	// batch that deleted rows, across sessions too.
 	var idleWaits, pauses int
 	for _, d := range f.sleeps {
 		switch {
@@ -255,8 +256,8 @@ func TestForkRetentionBatchesAndWaitsForIdle(t *testing.T) {
 			pauses++
 		}
 	}
-	if idleWaits != 2 || pauses != 2 || len(f.sleeps) != 4 {
-		t.Fatalf("sleeps = %v, want 2 idle waits then 2 batch pauses", f.sleeps)
+	if idleWaits != 2 || pauses != 4 || len(f.sleeps) != 6 {
+		t.Fatalf("sleeps = %v, want 2 idle waits then 4 batch pauses", f.sleeps)
 	}
 }
 
@@ -289,7 +290,7 @@ func TestForkRetentionStopsWhenContextEnds(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	if got := f.events(old); got != 7 {
-		t.Fatalf("kept %d events, want 7 after one batch of 4", got)
+		t.Fatalf("kept %d events, want 7 (11 less one batch of 4)", got)
 	}
 	if strings.Contains(f.logs.String(), "level=INFO") {
 		t.Fatal("a cancelled run logged its INFO line")
@@ -320,6 +321,24 @@ func TestForkRetentionIncrementalVacuum(t *testing.T) {
 	if !strings.Contains(f.logs.String(), "skipped: free disk") {
 		t.Fatalf("log does not say why: %s", f.logs.String())
 	}
+
+	// Free disk checked before every step: it drops after the first one.
+	f = newFixture(t)
+	f.session(300, big, 8*day)
+	checks := 0
+	res, err := f.service(Config{VacuumPages: 64, FreeDisk: func(string) (uint64, error) {
+		checks++
+		if checks <= 2 {
+			return 1 << 50, nil
+		}
+		return 1024, nil
+	}}).RunOnce(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(res.Vacuum, "stopped: free disk") || res.ReclaimedBytes != 64*4096 {
+		t.Fatalf("result %+v, want one 64-page step then a stop", res)
+	}
 }
 
 func TestForkRetentionRunLoop(t *testing.T) {
@@ -340,7 +359,7 @@ func TestForkRetentionRunLoop(t *testing.T) {
 		return ctx.Err()
 	}
 	svc.Run(ctx)
-	if runs != 1 || f.sleeps[0] != 5*time.Minute || f.events(old) != 1 {
+	if runs != 1 || f.sleeps[0] != 5*time.Minute || f.events(old) != 2 {
 		t.Fatalf("sleeps %v, runs %d, kept %d", f.sleeps, runs, f.events(old))
 	}
 }

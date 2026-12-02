@@ -5,8 +5,8 @@
 // system with incremental vacuum.
 //
 // It never touches sessions, conversations, turns, activities, worktrees,
-// artifacts or session_retention_days, and it keeps the last turn.completed
-// row of every conversation branch (authentication reconciliation evidence).
+// artifacts or session_retention_days, and it keeps every turn.completed row
+// (authentication reconciliation evidence).
 package forkretention
 
 import (
@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -234,11 +235,13 @@ func (s *Service) purge(ctx context.Context, days int, res *Result) error {
 				return err
 			}
 			deleted += n
+			if n > 0 {
+				if err := s.pause(ctx, time.Since(stepStart)); err != nil {
+					return err
+				}
+			}
 			if n < int64(s.cfg.Batch) {
 				break
-			}
-			if err := s.pause(ctx, time.Since(stepStart)); err != nil {
-				return err
 			}
 		}
 		if deleted > 0 {
@@ -287,13 +290,8 @@ func (s *Service) vacuum(ctx context.Context, res *Result) error {
 		res.Vacuum = "skipped: auto_vacuum is not incremental"
 		return nil
 	}
-	avail, err := s.cfg.FreeDisk(s.cfg.DataDir)
-	if err != nil {
-		res.Vacuum = "skipped: free disk unknown"
-		return nil //nolint:nilerr // the space stays on the freelist for reuse
-	}
-	if avail < uint64(max(res.DBBytes, 0)) { //nolint:gosec // clamped to non-negative
-		res.Vacuum = fmt.Sprintf("skipped: free disk %d < database %d", avail, res.DBBytes)
+	if skip := s.diskTooFull(res.DBBytes); skip != "" {
+		res.Vacuum = skip
 		return nil
 	}
 	startCount := pageCount
@@ -301,6 +299,10 @@ func (s *Service) vacuum(ctx context.Context, res *Result) error {
 	for free >= s.cfg.VacuumPages {
 		if err := s.waitIdle(ctx); err != nil {
 			return err
+		}
+		if skip := s.diskTooFull(pageCount * pageSize); skip != "" {
+			res.Vacuum = "stopped: " + strings.TrimPrefix(skip, "skipped: ")
+			break
 		}
 		stepStart := time.Now()
 		if err := s.cfg.Store.ForkIncrementalVacuum(ctx, s.cfg.VacuumPages); err != nil {
@@ -324,6 +326,20 @@ func (s *Service) vacuum(ctx context.Context, res *Result) error {
 	}
 	res.DBBytes = pageCount * pageSize
 	return nil
+}
+
+// diskTooFull says why the vacuum must not run now, or "" when free disk is at
+// least the database size. It is checked before every step: the WAL holds the
+// moved pages until the next checkpoint.
+func (s *Service) diskTooFull(dbBytes int64) string {
+	avail, err := s.cfg.FreeDisk(s.cfg.DataDir)
+	if err != nil {
+		return "skipped: free disk unknown"
+	}
+	if avail < uint64(max(dbBytes, 0)) { //nolint:gosec // clamped to non-negative
+		return fmt.Sprintf("skipped: free disk %d < database %d", avail, dbBytes)
+	}
+	return ""
 }
 
 // waitIdle returns once no provider event arrived for eventQuiet and no live

@@ -61,9 +61,10 @@ func (s *Store) ListForkEndedSessions(ctx context.Context) ([]ForkEndedSession, 
 // (is_terminated = 0) drops out, so its archive is kept. A row is deleted only when
 // every session its conversation belongs to (owner, current, and the reviewed
 // session of a reviewer conversation) is in ?2, so a conversation a live or
-// recently ended session still uses keeps its whole archive. The last
-// turn.completed row of each conversation branch is always kept: it is the
-// evidence SelectVerifiedAuthenticationTurn reads after a restore.
+// recently ended session still uses keeps its whole archive. Every
+// turn.completed row is kept: SelectVerifiedAuthenticationTurn needs the one of
+// the latest successful turn, which need not be the newest (a later turn can
+// fail), and they are a tiny fraction of the archive.
 const forkPurgeProviderEvents = `
 WITH ended(id) AS (
   SELECT s.id FROM json_each(?2) j JOIN sessions s ON s.id = j.value WHERE s.is_terminated = 1
@@ -78,10 +79,7 @@ DELETE FROM conversation_provider_events WHERE id IN (
          (SELECT r.session_id FROM review r WHERE r.id = c.review_id) IN ended)
     AND (c.current_review_id IS NULL OR
          (SELECT r.session_id FROM review r WHERE r.id = c.current_review_id) IN ended)
-    AND NOT (e.method = 'turn.completed' AND e.id = (
-      SELECT MAX(k.id) FROM conversation_provider_events k
-      WHERE k.branch_id = e.branch_id AND k.conversation_id = e.conversation_id
-        AND k.method = 'turn.completed'))
+    AND e.method <> 'turn.completed'
   ORDER BY e.id
   LIMIT ?3
 )`

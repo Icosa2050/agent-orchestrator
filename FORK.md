@@ -357,14 +357,17 @@ fork build, 7 days.
   for rows archived before that column) at or before now − N days, and only
   when every session the row's conversation belongs to (owner, current
   session, reviewed session of a reviewer conversation) is in that set, so a
-  handed-off or restored conversation keeps its archive. The last
-  `turn.completed` row of each conversation branch is always kept
-  (`SelectVerifiedAuthenticationTurn` evidence). Sessions, conversations,
+  handed-off or restored conversation keeps its archive; the set is listed
+  again before every batch and the delete re-checks `is_terminated`, so a
+  session restored mid-run keeps its archive. Every `turn.completed` row is
+  kept (`SelectVerifiedAuthenticationTurn` needs the one of the latest
+  successful turn, not just the newest; ~10k rows on the owner's DB). Sessions, conversations,
   turns, activities, worktrees, artifacts and `session_retention_days` are
   never touched.
 - Pacing: first run 15–30 min after start, then every 24 h; 500 rows per
-  short write transaction under the store write lock; between batches it
-  sleeps at least 100 ms and at least as long as the batch took; before every
+  short write transaction under the store write lock; after every batch that
+  deleted rows (also across sessions) it sleeps at least 100 ms and at least
+  as long as the batch took; before every
   batch and vacuum step it waits (re-checking every minute) until the daemon
   is idle: no provider event received for 2 min and no live session marked
   `active` with activity in the last 30 min. Reviewer activity states are not
@@ -374,7 +377,7 @@ fork build, 7 days.
 - Space: `ao.db` is already `auto_vacuum = INCREMENTAL` (upstream migration
   `20261028124744441`), so the job returns free pages with
   `PRAGMA incremental_vacuum(1024)` steps, under the same idle and pacing rule,
-  and only when free disk ≥ the database size. No full `VACUUM`. Freed pages
+  and only while free disk ≥ the database size (checked before every step). No full `VACUUM`. Freed pages
   that are not returned stay on the freelist and are reused by new inserts.
 - One INFO line per run: `provider event retention retention_days=…
   sessions=… rows_deleted=… freed_bytes=… reclaimed_bytes=… db_bytes=…

@@ -101,23 +101,26 @@ func (f *forkRetentionFixture) purgeAll(id domain.SessionID, ended []domain.Sess
 	}
 }
 
-func TestForkProviderEventRetentionKeepsLastTurnCompletedPerBranch(t *testing.T) {
+func TestForkProviderEventRetentionKeepsEveryTurnCompleted(t *testing.T) {
 	f := newForkRetentionFixture(t)
 	sess := f.session()
 	conv := f.conversation(sess)
+	// A successful turn, then a failed one: SelectVerifiedAuthenticationTurn
+	// needs the successful turn's completion, which is not the newest.
 	ids := f.events(conv, sess.ID,
-		"message.delta", "message.delta", "turn.completed", // ids[2]: older turn on the main branch
-		"message.delta", "turn.completed", // ids[4]: other branch, its only one
-		"message.delta", "turn.completed", "message.delta") // ids[6]: last on main
+		"message.delta", "message.delta", "turn.completed",
+		"message.delta", "turn.completed",
+		"message.delta", "turn.completed", "message.delta")
+	f.exec(`UPDATE conversation_provider_events SET payload_json = '{"turnState":"failed","error":"boom"}' WHERE id = ?`, ids[6])
 	f.exec(`UPDATE conversation_provider_events SET branch_id = 'other-branch' WHERE id = ?`, ids[4])
 	f.terminate(sess.ID)
 
-	if got := f.purgeAll(sess.ID, []domain.SessionID{sess.ID}, 2); got != 6 {
-		t.Fatalf("deleted %d rows, want 6", got)
+	if got := f.purgeAll(sess.ID, []domain.SessionID{sess.ID}, 2); got != 5 {
+		t.Fatalf("deleted %d rows, want the 5 deltas", got)
 	}
 	left := f.ids(conv)
-	if len(left) != 2 || left[0] != ids[4] || left[1] != ids[6] {
-		t.Fatalf("kept %v, want the last turn.completed of each branch %v", left, []int64{ids[4], ids[6]})
+	if len(left) != 3 || left[0] != ids[2] || left[1] != ids[4] || left[2] != ids[6] {
+		t.Fatalf("kept %v, want every turn.completed %v", left, []int64{ids[2], ids[4], ids[6]})
 	}
 	// A second pass finds nothing more.
 	if got := f.purgeAll(sess.ID, []domain.SessionID{sess.ID}, 2); got != 0 {
