@@ -19,6 +19,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -202,19 +203,10 @@ func (s *Service) RunOnce(ctx context.Context) (Result, error) {
 }
 
 func (s *Service) purge(ctx context.Context, days int, res *Result) error {
-	sessions, err := s.cfg.Store.ListForkEndedSessions(ctx)
-	if err != nil {
-		return err
-	}
 	cutoff := s.cfg.Now().UTC().AddDate(0, 0, -days)
-	var ended []domain.SessionID
-	for _, sess := range sessions {
-		if !sess.EndedAt.After(cutoff) {
-			ended = append(ended, sess.ID)
-		}
-	}
-	if len(ended) == 0 {
-		return nil
+	ended, err := s.endedBefore(ctx, cutoff)
+	if err != nil || len(ended) == 0 {
+		return err
 	}
 	pageSize, _, free0, err := s.cfg.Store.ForkPageStats(ctx)
 	if err != nil {
@@ -226,8 +218,18 @@ func (s *Service) purge(ctx context.Context, days int, res *Result) error {
 			if err := s.waitIdle(ctx); err != nil {
 				return err
 			}
+			// Listed again before every batch: a session restored (or
+			// restored and ended again) since the last batch leaves the set,
+			// and the purge statement re-checks termination atomically.
+			current, err := s.endedBefore(ctx, cutoff)
+			if err != nil {
+				return err
+			}
+			if !slices.Contains(current, id) {
+				break
+			}
 			stepStart := time.Now()
-			n, err := s.cfg.Store.PurgeForkProviderEvents(ctx, id, ended, s.cfg.Batch)
+			n, err := s.cfg.Store.PurgeForkProviderEvents(ctx, id, current, s.cfg.Batch)
 			if err != nil {
 				return err
 			}
@@ -248,6 +250,21 @@ func (s *Service) purge(ctx context.Context, days int, res *Result) error {
 		res.FreedBytes = (free1 - free0) * pageSize
 	}
 	return nil
+}
+
+// endedBefore lists the sessions that ended at or before cutoff.
+func (s *Service) endedBefore(ctx context.Context, cutoff time.Time) ([]domain.SessionID, error) {
+	sessions, err := s.cfg.Store.ListForkEndedSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ended []domain.SessionID
+	for _, sess := range sessions {
+		if !sess.EndedAt.After(cutoff) {
+			ended = append(ended, sess.ID)
+		}
+	}
+	return ended, nil
 }
 
 // vacuum returns free pages to the file system in VacuumPages steps, only

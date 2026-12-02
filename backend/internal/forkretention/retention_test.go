@@ -260,6 +260,25 @@ func TestForkRetentionBatchesAndWaitsForIdle(t *testing.T) {
 	}
 }
 
+func TestForkRetentionSparesSessionRestoredMidRun(t *testing.T) {
+	f := newFixture(t)
+	restored := f.session(6, `{}`, 8*day)
+	busy := f.session(0, `{}`, -1)
+	f.exec(`UPDATE sessions SET activity_state = 'active', activity_last_at = ? WHERE id = ?`, now.Add(-time.Minute), busy)
+	// The session is restored while the job waits for idle.
+	f.onSleep = func() {
+		f.exec(`UPDATE sessions SET is_terminated = 0, activity_state = 'idle' WHERE id = ?`, restored)
+		f.exec(`UPDATE sessions SET activity_state = 'idle' WHERE id = ?`, busy)
+	}
+	res, err := f.service(Config{IdleRetry: time.Hour}).RunOnce(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Rows != 0 || f.events(restored) != 8 {
+		t.Fatalf("result %+v, kept %d of 8", res, f.events(restored))
+	}
+}
+
 func TestForkRetentionStopsWhenContextEnds(t *testing.T) {
 	f := newFixture(t)
 	old := f.session(9, `{}`, 8*day)

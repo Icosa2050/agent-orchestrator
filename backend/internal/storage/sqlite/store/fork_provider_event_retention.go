@@ -56,23 +56,28 @@ func (s *Store) ListForkEndedSessions(ctx context.Context) ([]ForkEndedSession, 
 
 // forkPurgeProviderEvents deletes one batch of a session's provider events.
 // ?1 is the session, ?2 a JSON array of every session that may lose its events
-// (terminated before the cutoff), ?3 the batch size. A row is deleted only when
+// (terminated before the cutoff), ?3 the batch size. The set is re-checked in
+// the same statement: a session restored since the caller listed it
+// (is_terminated = 0) drops out, so its archive is kept. A row is deleted only when
 // every session its conversation belongs to (owner, current, and the reviewed
 // session of a reviewer conversation) is in ?2, so a conversation a live or
 // recently ended session still uses keeps its whole archive. The last
 // turn.completed row of each conversation branch is always kept: it is the
 // evidence SelectVerifiedAuthenticationTurn reads after a restore.
 const forkPurgeProviderEvents = `
+WITH ended(id) AS (
+  SELECT s.id FROM json_each(?2) j JOIN sessions s ON s.id = j.value WHERE s.is_terminated = 1
+)
 DELETE FROM conversation_provider_events WHERE id IN (
   SELECT e.id FROM conversation_provider_events e
   JOIN conversations c ON c.id = e.conversation_id
-  WHERE e.session_id = ?1
-    AND (c.session_id IS NULL OR c.session_id IN (SELECT value FROM json_each(?2)))
-    AND (c.current_session_id IS NULL OR c.current_session_id IN (SELECT value FROM json_each(?2)))
+  WHERE e.session_id = ?1 AND e.session_id IN ended
+    AND (c.session_id IS NULL OR c.session_id IN ended)
+    AND (c.current_session_id IS NULL OR c.current_session_id IN ended)
     AND (c.review_id IS NULL OR
-         (SELECT r.session_id FROM review r WHERE r.id = c.review_id) IN (SELECT value FROM json_each(?2)))
+         (SELECT r.session_id FROM review r WHERE r.id = c.review_id) IN ended)
     AND (c.current_review_id IS NULL OR
-         (SELECT r.session_id FROM review r WHERE r.id = c.current_review_id) IN (SELECT value FROM json_each(?2)))
+         (SELECT r.session_id FROM review r WHERE r.id = c.current_review_id) IN ended)
     AND NOT (e.method = 'turn.completed' AND e.id = (
       SELECT MAX(k.id) FROM conversation_provider_events k
       WHERE k.branch_id = e.branch_id AND k.conversation_id = e.conversation_id

@@ -137,12 +137,20 @@ func TestForkProviderEventRetentionSparesConversationsALiveSessionUses(t *testin
 	if got := f.purgeAll(old.ID, []domain.SessionID{old.ID}, 10); got != 0 {
 		t.Fatalf("deleted %d rows of a conversation a live session uses", got)
 	}
-	// Once that session is in the set too, the old rows go.
+	// Once that session has ended and is in the set too, the old rows go.
+	f.terminate(live.ID)
 	if got := f.purgeAll(old.ID, []domain.SessionID{old.ID, live.ID}, 10); got != 2 {
 		t.Fatalf("deleted %d rows, want 2", got)
 	}
+	// A session in the set that was restored since it was listed keeps its rows.
+	again := f.session()
+	againConv := f.conversation(again)
+	f.events(againConv, again.ID, "message.delta", "turn.completed")
+	if got := f.purgeAll(again.ID, []domain.SessionID{again.ID}, 10); got != 0 {
+		t.Fatalf("deleted %d rows of a live session listed as ended", got)
+	}
 	// Rows of a session outside the set are never touched.
-	if got := f.purgeAll(live.ID, []domain.SessionID{old.ID}, 10); got != 0 {
+	if got := f.purgeAll(again.ID, []domain.SessionID{old.ID, live.ID}, 10); got != 0 {
 		t.Fatalf("deleted %d rows of a session outside the set", got)
 	}
 }
