@@ -135,7 +135,7 @@ describe("startRemoteProxy", () => {
 		expect((await fetch(`${proxy.base}/api/v1/events-probe`)).headers.get("cache-control")).toBe("no-cache");
 	});
 
-	it("leaves non-API, preview, render and reverse-proxied routes untouched (fork disk seam)", async () => {
+	it("leaves non-API, preview-file and reverse-proxied routes untouched (fork disk seam)", async () => {
 		const { port } = await startUpstream(() => ({ status: 200, body: "ok" }));
 		proxy = await startRemoteProxy({ label: "box", url: `http://127.0.0.1:${port}`, password: "pw" });
 		for (const path of [
@@ -146,7 +146,6 @@ describe("startRemoteProxy", () => {
 			"/api/v1/sessions/ao-1/preview/app/index.html",
 			"/api/v1/sessions/ao-1/agent-browser/stats",
 			"/api/v1/sessions/ao-1/device/hub/x",
-			"/api/v1/sessions/ao-1/renders/chart.html",
 		]) {
 			const response = await fetch(`${proxy.base}${path}`);
 			expect(response.status, path).toBe(200);

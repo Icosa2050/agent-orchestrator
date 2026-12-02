@@ -16,6 +16,7 @@ describe("forkProxyAPINoStore (fork disk seam)", () => {
 		"/api/v1/sessions/ao-1/messages",
 		"/api/v1/sessions/ao-1/preview",
 		"/api/v1/projects#x",
+		"/api/v1/sessions/ao-1/renders/chart.html",
 	])("sets no-store on %s without Cache-Control", (path) => {
 		expect(apply(path)["cache-control"]).toBe("no-store");
 	});
@@ -31,7 +32,6 @@ describe("forkProxyAPINoStore (fork disk seam)", () => {
 		"/api/v1/sessions/ao-1/preview/files/docs/report.md?raw=true&source=artifact",
 		"/api/v1/sessions/ao-1/agent-browser/stats",
 		"/api/v1/sessions/ao-1/device/hub/socket",
-		"/api/v1/sessions/ao-1/renders/chart.html",
 	])("leaves %s alone", (path) => {
 		expect(apply(path)["cache-control"]).toBeUndefined();
 	});
@@ -43,6 +43,8 @@ describe("forkProxyAPINoStore (fork disk seam)", () => {
 
 	it("strips the host's path prefix and ignores paths outside it", () => {
 		expect(apply("/ao/api/v1/sessions", {}, "/ao")["cache-control"]).toBe("no-store");
+		expect(apply("/ao/api/v1/sessions?project=p", {}, "/ao")["cache-control"]).toBe("no-store");
+		expect(apply("/ao/api/v1/sessions/ao-1/preview/files/x?raw=true", {}, "/ao")["cache-control"]).toBeUndefined();
 		expect(apply("/ao/api/v1/sessions/ao-1/preview/files/x", {}, "/ao")["cache-control"]).toBeUndefined();
 		expect(apply("/aox/api/v1/sessions", {}, "/ao")["cache-control"]).toBeUndefined();
 		expect(apply("/api/v1/sessions", {}, "/ao")["cache-control"]).toBeUndefined();

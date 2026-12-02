@@ -12,9 +12,9 @@ import type { OutgoingHttpHeaders } from "node:http";
 //
 // Like the daemon, it leaves the reverse-proxied routes alone (preview/app,
 // agent-browser, device/hub): those carry the proxied app's own caching. It
-// also leaves preview files (artifacts, static previews) and renders alone,
-// which may be reached on the token origin too and carry their own
-// validators on hosts that send them. Preview-origin traffic never gets here:
+// also leaves preview files (artifacts, static previews) alone, which may be
+// reached on the token origin too and carry their own validators on hosts
+// that send them. Preview-origin traffic never gets here:
 // the caller applies this only to the token (API) origin.
 
 /** The upstream path without the host's path prefix and query, or null when it is not under the prefix. */
@@ -30,7 +30,7 @@ function isAPIPath(path: string): boolean {
 }
 
 // /api/v1/sessions/{id}/<tail>: routes whose caching belongs to what they serve.
-const OWN_CACHING_TAILS = ["preview/", "agent-browser/", "device/hub/", "renders/"];
+const OWN_CACHING_TAILS = ["preview/", "agent-browser/", "device/hub/"];
 
 function servesOwnCaching(path: string): boolean {
 	const rest = path.startsWith("/api/v1/sessions/") ? path.slice("/api/v1/sessions/".length) : null;
