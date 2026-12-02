@@ -24,6 +24,7 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import { WebSocket, createWebSocketStream } from "ws";
 import { agentBrowserRunning, agentViewerUrl, HOP_BY_HOP_HEADERS, listenOnStablePort } from "./agent-viewer";
+import { forkProxyAPINoStore } from "./fork-remote-proxy-no-store"; // Fork: disk seam (FORK.md)
 import { previewCertificate } from "./preview-certificate";
 import { IncompatibleRemoteVersionError, readRemoteIdentity } from "./remote-request";
 import type { RemoteEntry } from "./remotes-store";
@@ -666,6 +667,7 @@ export async function startRemoteProxy(entry: RemoteEntry, rendererOrigin = REND
 		if (!vary.some((value) => value === "*" || value.toLowerCase() === "origin")) vary.push("origin");
 		Object.assign(headers, corsHeaders, { vary: vary.join(", ") });
 		if (kind !== undefined && kind !== "app") delete headers["set-cookie"];
+		if (kind === undefined) forkProxyAPINoStore(headers, path, prefix); // Fork: disk seam (FORK.md)
 		res.writeHead(status, headers);
 		// Node holds the header block until the first body byte or an explicit
 		// flush. An SSE upstream (GET /api/v1/events) can go arbitrarily long

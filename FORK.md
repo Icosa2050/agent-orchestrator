@@ -327,7 +327,8 @@ in `~/.ao/electron/Cache` and evicted it again at the cache cap (~100 GB of
 writes a day measured on 2026-11-30, mostly the 4.6 MB `GET /api/v1/sessions`
 every ~11 s and full conversation transcripts). The fix lives in
 `backend/internal/httpd/fork_disk_writes.go` and attaches through two lines
-marked `Fork: disk seam (FORK.md)`; the guard counts them with the fleet and
+marked `Fork: disk seam (FORK.md)`; the desktop remote proxy repeats the
+API default through two more marked lines in `remote-proxy.ts`; the guard counts them with the fleet and
 usage markers.
 
 | Seam | Upstream file | Effect |
@@ -335,7 +336,9 @@ usage markers.
 | `r.Use(forkAPINoStore)` after `middleware.RequestID` | `backend/internal/httpd/router.go` | every `/api/v1` response gets `Cache-Control: no-store` unless its handler sets its own Cache-Control (artifact files, preview pages and event streams keep theirs). The two reverse-proxied routes, `/api/v1/sessions/{id}/preview/app/*` and `/agent-browser/*`, get no default: `httputil.ReverseProxy` adds the proxied app's headers, so its own Cache-Control must stay alone (`TestForkDiskKnowsEveryAPIReverseProxy` fails when a new proxy appears). Covers the loopback and the LAN listener (same router); the desktop remote proxy forwards the header unchanged. |
 | `log.Log(..., forkRequestLogLevel(r, status), ...)` | `backend/internal/httpd/log.go` | successful `GET` polls of `/api/v1/awake`, `/awake/observations`, `/mobile/status`, `/mobile/devices`, `/side-chats/launch/state` and `/browser/chrome` log one level below DEBUG, which the daemon logger (configured at DEBUG) drops; errors and all other routes stay INFO. |
 
-Tests: `TestForkDisk*` in `./internal/httpd`, in `protected-tests.sh`. If an
+| `forkProxyAPINoStore(headers, path, prefix)` in `relayResponse`, plus its import | `frontend/src/main/remote-proxy.ts` | defense in depth for hosts on a build without `forkAPINoStore`: a relayed response on the token (API) origin under `/api/v1` with no Cache-Control gets `cache-control: no-store`; an upstream Cache-Control is kept. Preview origins (app, static, artifact, render, agent viewer) are never touched, nor are token-origin `/sessions/{id}/preview/*`, `/agent-browser/*`, `/device/hub/*` and `/renders/*`. Logic in `frontend/src/main/fork-remote-proxy-no-store.ts`. |
+
+Tests: `TestForkDisk*` in `./internal/httpd`, `fork-remote-proxy-no-store.test.ts` and the `fork disk seam` cases in `remote-proxy.test.ts`, all in `protected-tests.sh`. If an
 upstream sync adds its own caching policy for `/api/v1`, keep `no-store` as
 the default for responses without a validator.
 
