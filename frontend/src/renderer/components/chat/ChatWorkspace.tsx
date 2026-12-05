@@ -212,6 +212,7 @@ import {
 import { AutomationMessage, pullRequestBursts, pullRequestFeedbackOf, ReplacedNotice, reviewBursts, SteeredBrowserFeedback, steeredBrowserFeedback, SteeredPullRequestEvent, type PullRequestRef } from "./AutomationMessage";
 import { samePullRequest } from "../../../../../packages/shared/chat/pull-request-automation";
 import { accountFailure, turnStanding, turnUpdates } from "./background-turns";
+import { forkAskingReplyIds, forkHasSubstantiveReply, forkLastSubstantiveReplyId } from "./fork-visible-replies"; // Fork: chat seam (FORK.md)
 import { HumanMessageEditor } from "./HumanMessageEditor";
 import { ChatLinkProvider } from "./ChatMarkdown";
 import { admitArrivals, ChatEntrance, createChatEntranceGate } from "./chat-entrance";
@@ -6698,7 +6699,9 @@ const TurnGroup = memo(function TurnGroup({
 		const singles = runs.map((run) => (run.kind === "single" ? run.items[0] : undefined));
 		return developerMode ? pullRequestBursts(singles) : reviewBursts(singles);
 	}, [developerMode, runs]);
-	const lastAssistantId = [...group.items]
+	// Fork: chat seam (FORK.md). A settled orchestrator turn keeps its last substantive reply in view, never harness noise.
+	const forkFinalReplyId = workerUpdates && group.outcome ? forkLastSubstantiveReplyId(group.items) : undefined;
+	const lastAssistantId = forkFinalReplyId ?? [...group.items]
 		.reverse()
 		.find((item) => item.kind === "message" && item.role === "assistant" && item.text.trim() !== "")?.id;
 	// A running turn offers copy only while its newest item is the reply itself, so the
@@ -6744,7 +6747,8 @@ const TurnGroup = memo(function TurnGroup({
 		: undefined;
 	let finalAssistantRunIndex = -1;
 	if (group.outcome) {
-		for (let index = runs.length - 1; index >= 0; index -= 1) {
+		finalAssistantRunIndex = forkFinalReplyId ? runs.findIndex((run) => run.items[0]?.id === forkFinalReplyId) : -1; // Fork: chat seam (FORK.md)
+		for (let index = runs.length - 1; finalAssistantRunIndex < 0 && index >= 0; index -= 1) {
 			const item = runs[index]?.items[0];
 			if (item?.kind === "message" && item.role === "assistant" && item.text.trim() !== "") {
 				finalAssistantRunIndex = index;
@@ -6770,8 +6774,9 @@ const TurnGroup = memo(function TurnGroup({
 	const teamWorking = (run: TimelineRun) =>
 		run.kind === "subagents" &&
 		run.items.some((launch) => readSubagent(launch, subagentSteps.get(launch.id) ?? [], subagentsLive.has(launch.id), subagentsStopped).state === "working");
+	const forkAsking = workerUpdates && group.outcome ? forkAskingReplyIds(group.items) : undefined; // Fork: chat seam (FORK.md)
 	const noticeRuns = group.outcome
-		? workedRuns.filter((run) => isHumanRun(run.items[0]) || isNoticeRun(run) || teamWorking(run))
+		? workedRuns.filter((run) => isHumanRun(run.items[0]) || isNoticeRun(run) || teamWorking(run) || forkAsking?.has(run.items[0]?.id ?? ""))
 		: [];
 	const foldedRuns = workedRuns.filter((run) => !noticeRuns.includes(run) && !rendersNothing(run));
 	// A worker turn the orchestrator only read has nothing to unfold; its duration alone is noise.
@@ -7573,7 +7578,9 @@ function foldBackground(groups: readonly TimelineGroup[], index: WorkerUpdateInd
 		// that ended before it answered keeps it until the next turn, since that line is where
 		// the chat says so, and then lets the turn go.
 		const spawnWaiting = waitingSpawns(group.items.flatMap((item) => spawnedWorker(item) ?? []), spawnedSessionIds(group.items), index, endedSpawns).length > 0;
-		const judged = outcome && !teamWorking && !spawnWaiting ? turnStanding(group.items, outcome, index, carried) : "yours";
+		const upstreamJudged = outcome && !teamWorking && !spawnWaiting ? turnStanding(group.items, outcome, index, carried) : "yours";
+		// Fork: chat seam (FORK.md). A background turn with a substantive reply stays in view instead of folding away.
+		const judged = upstreamJudged === "background" && !accountFailure(outcome!) && !queued?.has(group.turnId!) && forkHasSubstantiveReply(group.items) ? "up" : upstreamJudged;
 		const standing = !group.turnId || !queued?.has(group.turnId) ? judged : judged === "background" ? "waiting" : "yours";
 		if (standing !== "background" && standing !== "waiting" && standing !== "failed") {
 			close();
