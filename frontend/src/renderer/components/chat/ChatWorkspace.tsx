@@ -212,7 +212,7 @@ import {
 import { AutomationMessage, pullRequestBursts, pullRequestFeedbackOf, ReplacedNotice, reviewBursts, SteeredBrowserFeedback, steeredBrowserFeedback, SteeredPullRequestEvent, type PullRequestRef } from "./AutomationMessage";
 import { samePullRequest } from "../../../../../packages/shared/chat/pull-request-automation";
 import { accountFailure, turnStanding, turnUpdates } from "./background-turns";
-import { forkHasSubstantiveReply, forkLastSubstantiveReplyId } from "./fork-visible-replies"; // Fork: chat seam (FORK.md)
+import { forkAskingReplyIds, forkHasSubstantiveReply, forkLastSubstantiveReplyId } from "./fork-visible-replies"; // Fork: chat seam (FORK.md)
 import { HumanMessageEditor } from "./HumanMessageEditor";
 import { ChatLinkProvider } from "./ChatMarkdown";
 import { admitArrivals, ChatEntrance, createChatEntranceGate } from "./chat-entrance";
@@ -6774,8 +6774,9 @@ const TurnGroup = memo(function TurnGroup({
 	const teamWorking = (run: TimelineRun) =>
 		run.kind === "subagents" &&
 		run.items.some((launch) => readSubagent(launch, subagentSteps.get(launch.id) ?? [], subagentsLive.has(launch.id), subagentsStopped).state === "working");
+	const forkAsking = workerUpdates && group.outcome ? forkAskingReplyIds(group.items) : undefined; // Fork: chat seam (FORK.md)
 	const noticeRuns = group.outcome
-		? workedRuns.filter((run) => isHumanRun(run.items[0]) || isNoticeRun(run) || teamWorking(run))
+		? workedRuns.filter((run) => isHumanRun(run.items[0]) || isNoticeRun(run) || teamWorking(run) || forkAsking?.has(run.items[0]?.id ?? ""))
 		: [];
 	const foldedRuns = workedRuns.filter((run) => !noticeRuns.includes(run) && !rendersNothing(run));
 	// A worker turn the orchestrator only read has nothing to unfold; its duration alone is noise.

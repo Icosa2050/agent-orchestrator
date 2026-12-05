@@ -1,7 +1,7 @@
 // Fork-only (FORK.md "Chat seam: visible orchestrator replies").
 import { describe, expect, it } from "vitest";
 import type { ConversationItem } from "../../types/conversation";
-import { FORK_ANSWER_MIN_CHARS, forkHasSubstantiveReply, forkLastSubstantiveReplyId, forkReplyNoise } from "./fork-visible-replies";
+import { FORK_ANSWER_MIN_CHARS, forkAsksReader, forkHasSubstantiveReply, forkLastSubstantiveReplyId, forkReplyNoise } from "./fork-visible-replies";
 
 let sequence = 0;
 const message = (id: string, role: "user" | "assistant", text: string): ConversationItem => ({
@@ -94,5 +94,19 @@ describe("fork visible replies", () => {
 		// A long hook warning is never an answer.
 		expect(HOOK_WARNING.length).toBeGreaterThanOrEqual(FORK_ANSWER_MIN_CHARS);
 		expect(forkHasSubstantiveReply([message("w", "assistant", HOOK_WARNING)])).toBe(false);
+	});
+
+	it("counts a short question to the reader, but not a question mark in code, links or URLs", () => {
+		expect(forkAsksReader("Should I spawn the worker?")).toBe(true);
+		expect(forkAsksReader("Spawn it now? Or wait for CI.")).toBe(true);
+		expect(forkAsksReader("#5051をマージしますか？")).toBe(true);
+		expect(forkAsksReader("Merged https://example.com/pr?id=5 after CI.")).toBe(false);
+		expect(forkAsksReader("Merged [the PR](https://example.com/pr?id=5).")).toBe(false);
+		expect(forkAsksReader("Ran `ls foo?` fine.")).toBe(false);
+		expect(forkAsksReader("Done:\n```sh\nfind . -name '?.ts'\n```")).toBe(false);
+		expect(forkHasSubstantiveReply([message("r", "user", "[done] x"), message("q", "assistant", "Should I spawn the worker?")])).toBe(true);
+		expect(forkHasSubstantiveReply([message("r", "user", "[done] x"), message("a", "assistant", "Noted.")])).toBe(false);
+		// A question that is only a Stop-hook repeat does not count twice, but its first copy does.
+		expect(forkHasSubstantiveReply([message("q1", "assistant", "Ready to merge?"), message("q2", "assistant", "Ready to merge?")])).toBe(true);
 	});
 });

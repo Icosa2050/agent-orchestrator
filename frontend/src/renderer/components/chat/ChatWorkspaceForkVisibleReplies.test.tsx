@@ -108,6 +108,23 @@ describe("fork: visible orchestrator replies", () => {
 		expect(screen.getByText(ANSWER)).toBeVisible();
 	});
 
+	it("keeps a background-led turn that asked the user something in view, however short", () => {
+		renderChat([
+			report("t1", "[done] [Menus](ao://sessions/proj/proj-285)\nMenus render above the browser."),
+			reply("t1", "question", "Should I spawn the worker?"),
+			reply("t1", "after", "Noted."),
+			report("t2", "[done] [iOS pages](ao://sessions/proj/proj-286)\nPages load over the tunnel."),
+			reply("t2", "ack", "Noted, nothing to do."),
+		]);
+		// The question is not the turn's last reply, so upstream's own "asks" check misses it.
+		expect(screen.getAllByTestId("background-updates")).toHaveLength(1);
+		expect(screen.getByTestId("background-updates")).toHaveTextContent(/^1 background update/);
+		expect(screen.queryByText("Noted, nothing to do.")).toBeNull();
+		// The question itself stays out of "Worked for", above the turn's last reply.
+		expect(screen.getByText("Should I spawn the worker?")).toBeVisible();
+		expect(screen.getByText("Noted.")).toBeVisible();
+	});
+
 	it("still folds background turns that wrote only an acknowledgement or harness noise", () => {
 		renderChat([
 			report("t1", "[done] [Menus](ao://sessions/proj/proj-285)\nMenus render above the browser."),

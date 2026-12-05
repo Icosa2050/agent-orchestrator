@@ -56,8 +56,33 @@ export function forkLastSubstantiveReplyId(items: readonly ConversationItem[]): 
  */
 export const FORK_ANSWER_MIN_CHARS = 140;
 
-/** Whether a turn holds an answer written for the reader: a reply that is neither noise nor a one-line acknowledgement. */
+/**
+ * Whether a reply asks the reader something: a question mark outside code
+ * (fenced blocks, inline spans), links and URLs, which often carry "?" in a
+ * query string.
+ */
+export function forkAsksReader(text: string): boolean {
+	const prose = text
+		.replace(/```[\s\S]*?(?:```|$)/g, " ")
+		.replace(/`[^`\n]*`/g, " ")
+		.replace(/\[([^\]\n]*)\]\([^)\s]*\)/g, "$1")
+		.replace(/<?\b[a-z][a-z0-9+.-]*:\/\/[^\s>)]*>?/gi, " ");
+	return /[?？]/.test(prose);
+}
+
+/** Ids of a turn's replies that ask the reader something and are not noise; they stay out of the fold. */
+export function forkAskingReplyIds(items: readonly ConversationItem[]): ReadonlySet<string> {
+	const noise = forkReplyNoise(items);
+	return new Set(items.flatMap((item) => isReply(item) && !noise.has(item.id) && forkAsksReader(item.text) ? [item.id] : []));
+}
+
+/**
+ * Whether a turn holds a reply written for the reader: one that is not noise and
+ * either asks the reader something (any length: "Should I spawn the worker?" must
+ * not fold away) or is longer than a one-line acknowledgement.
+ */
 export function forkHasSubstantiveReply(items: readonly ConversationItem[]): boolean {
 	const noise = forkReplyNoise(items);
-	return items.some((item) => isReply(item) && !noise.has(item.id) && normalized(item.text).length >= FORK_ANSWER_MIN_CHARS);
+	return items.some((item) => isReply(item) && !noise.has(item.id) &&
+		(forkAsksReader(item.text) || normalized(item.text).length >= FORK_ANSWER_MIN_CHARS));
 }

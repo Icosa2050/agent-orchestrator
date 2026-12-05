@@ -419,8 +419,13 @@ Fork rule, **orchestrator chats only** (`sessionRole === "orchestrator"`, the
   a verbatim repeat (whitespace-normalised) of an
   earlier assistant message in the same turn, the status line a Stop hook makes
   the agent write again. A turn with only noise falls back to upstream's choice.
-- A background-led turn that holds a substantive reply of at least
-  `FORK_ANSWER_MIN_CHARS` (140) characters stands as `up` and stays in view.
+- A non-noise reply that asks the reader something (a `?` or `？` outside
+  code, links and URLs) stays outside the fold in any settled turn, like
+  upstream's questions and warnings, even when a later reply ends the turn.
+- A background-led turn that holds a reader-facing reply stands as `up` and
+  stays in view: a non-noise reply that asks something (any length; "Should I
+  spawn the worker?" must not fold away), or one of at least
+  `FORK_ANSWER_MIN_CHARS` (140) characters.
   One-line acknowledgements ("Noted.") and noise-only turns keep folding into
   the background line. Account-failure and queued ("waiting") folding are
   unchanged. The orchestrator
@@ -430,9 +435,10 @@ Fork rule, **orchestrator chats only** (`sessionRole === "orchestrator"`, the
   shows every message.
 
 Code: `frontend/src/renderer/components/chat/fork-visible-replies.ts`. It
-attaches through four lines in `ChatWorkspace.tsx` marked `Fork: chat seam
-(FORK.md)` (the import, the final-reply id, the final-run index, the
-background standing in `foldBackground`); the guard counts them with the other
+attaches through five lines in `ChatWorkspace.tsx` marked `Fork: chat seam
+(FORK.md)` (the import, the final-reply id, the final-run index, the asking
+replies kept with the notice runs, the background standing in
+`foldBackground`); the guard counts them with the other
 seam markers. Tests: `fork-visible-replies.test.ts` and
 `ChatWorkspaceForkVisibleReplies.test.tsx`, both in `protected-tests.sh`.
 
