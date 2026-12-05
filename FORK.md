@@ -412,9 +412,10 @@ Fork rule, **orchestrator chats only** (`sessionRole === "orchestrator"`, the
 - A settled turn keeps its last **substantive** assistant message in view (and
   gives it the copy action). Harness noise never takes that place: a reply
   that is Claude Code's "Warning: A hook blocked the turn from ending N
-  consecutive times" message (it starts with the warning, optionally after
-  compaction output, and is at most 400 characters; an answer quoting the
-  warning stays an answer), and a verbatim repeat (whitespace-normalised) of an
+  consecutive times" message (the reply is nothing but one or more single-line
+  warning paragraphs of at most 400 characters, optionally after compaction
+  output; an answer that quotes the warning or goes on after it stays an
+  answer), and a verbatim repeat (whitespace-normalised) of an
   earlier assistant message in the same turn, the status line a Stop hook makes
   the agent write again. A turn with only noise falls back to upstream's choice.
 - A background-led turn that holds a substantive reply of at least

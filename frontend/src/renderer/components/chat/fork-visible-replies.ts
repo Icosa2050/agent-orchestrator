@@ -10,13 +10,18 @@
 
 import type { ConversationItem, ConversationMessage } from "../../types/conversation";
 
-// Claude Code's own message, as the whole reply: optionally after its compaction
-// output, never inside prose (an answer that quotes the warning stays an answer).
-const HOOK_WARNING = /^((?:Compacting(?:\.{3}| completed\.)\s*)*)(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\b/i;
+// Claude Code's own message as the whole reply: one or more back-to-back warning
+// paragraphs (it sometimes writes the warning twice), optionally after its
+// compaction output. An answer that quotes the warning, or goes on after it,
+// stays an answer.
+const COMPACTION = /^(?:Compacting(?:\.{3}| completed\.)\s*)*/i;
+const WARNING_START = /(?=(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\b)/i;
+const WARNING = /^(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\b/i;
 const HOOK_WARNING_MAX_CHARS = 400;
-const isHookWarning = (text: string) => {
-	const match = HOOK_WARNING.exec(text);
-	return match !== null && text.length - match[1]!.length <= HOOK_WARNING_MAX_CHARS;
+const isHookWarning = (raw: string) => {
+	const text = raw.trim();
+	const warnings = text.slice(COMPACTION.exec(text)![0].length).split(WARNING_START);
+	return warnings.every((warning) => WARNING.test(warning) && !warning.includes("\n") && warning.length <= HOOK_WARNING_MAX_CHARS);
 };
 
 const isReply = (item: ConversationItem): item is ConversationMessage =>
@@ -34,7 +39,7 @@ export function forkReplyNoise(items: readonly ConversationItem[]): ReadonlySet<
 	for (const item of items) {
 		if (!isReply(item)) continue;
 		const text = normalized(item.text);
-		if (isHookWarning(text) || seen.has(text)) noise.add(item.id);
+		if (isHookWarning(item.text) || seen.has(text)) noise.add(item.id);
 		seen.add(text);
 	}
 	return noise;

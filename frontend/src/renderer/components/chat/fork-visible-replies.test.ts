@@ -51,6 +51,11 @@ describe("fork visible replies", () => {
 		expect(forkLastSubstantiveReplyId(items)).toBe("a");
 	});
 
+	it("recognises the hook warning written twice in one message", () => {
+		const items = [message("a", "assistant", ANSWER), message("w", "assistant", `${HOOK_WARNING}${HOOK_WARNING}`)];
+		expect(forkLastSubstantiveReplyId(items)).toBe("a");
+	});
+
 	it("recognises the singular wording of the hook warning", () => {
 		const items = [message("a", "assistant", ANSWER), message("w", "assistant", "**Warning:** A hook blocked the turn from ending 1 consecutive time—overriding and ending turn.")];
 		expect(forkLastSubstantiveReplyId(items)).toBe("a");
@@ -62,7 +67,10 @@ describe("fork visible replies", () => {
 		expect(forkReplyNoise(items).size).toBe(0);
 		expect(forkLastSubstantiveReplyId(items)).toBe("d");
 		expect(forkHasSubstantiveReply(items)).toBe(true);
-		// Warning first, then a whole answer in the same message: not the bare warning either.
+		// Warning first, then an answer in the same message (short or long): not the bare warning either.
+		expect(`${HOOK_WARNING}\n\n${ANSWER}`.length).toBeLessThan(400);
+		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\n${ANSWER}`)]).size).toBe(0);
+		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\nDone.`)]).size).toBe(0);
 		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\n${ANSWER} ${ANSWER}`)]).size).toBe(0);
 	});
 
