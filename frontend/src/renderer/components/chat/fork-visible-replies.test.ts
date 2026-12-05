@@ -111,6 +111,11 @@ describe("fork visible replies", () => {
 		expect(forkAsksReader('Read [notes](./notes.md "What changed?").')).toBe(false);
 		expect(forkAsksReader("Read [notes](./notes.md). Merge it?")).toBe(true);
 		expect(forkAsksReader("Unclosed `span? stays prose")).toBe(true);
+		// Never hide a real question: these shapes are not code or links in Markdown.
+		expect(forkAsksReader("Use `~~~` as the delimiter. Proceed?")).toBe(true);
+		expect(forkAsksReader("The output ends with a lone ` character.\n\nShould I retry?\n\nRun `test` afterward.")).toBe(true);
+		expect(forkAsksReader("[optional](should I enable this?)")).toBe(true);
+		expect(forkAsksReader("Done:\n```\nunclosed? fence")).toBe(false);
 		expect(forkHasSubstantiveReply([message("r", "user", "[done] x"), message("q", "assistant", "Should I spawn the worker?")])).toBe(true);
 		expect(forkHasSubstantiveReply([message("r", "user", "[done] x"), message("a", "assistant", "Noted.")])).toBe(false);
 		// A question that is only a Stop-hook repeat does not count twice, but its first copy does.

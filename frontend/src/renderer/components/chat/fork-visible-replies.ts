@@ -63,12 +63,13 @@ export const FORK_ANSWER_MIN_CHARS = 140;
  */
 export function forkAsksReader(text: string): boolean {
 	const prose = text
-		// Fenced blocks (``` or ~~~, closed by the same run or unclosed to the end).
-		.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " ")
-		// Code spans of any backtick run, which may wrap lines.
-		.replace(/(`+)[\s\S]*?\1/g, " ")
+		// Fenced blocks: ``` or ~~~ opening a line, closed by a line with the same run, or unclosed to the end.
+		.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|$)|$)|$)/gm, " ")
+		// Code spans of any backtick run; they may wrap a line but never cross a paragraph break.
+		.replace(/(`+)(?:(?!\n[ \t]*\n)[\s\S])*?\1/g, " ")
 		// Links and images, label and title included: "[What changed?](notes.md)" asks nothing.
-		.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, " ")
+		// A destination has no unquoted spaces, so "[x](should I?)" stays prose.
+		.replace(/!?\[[^\]\n]*\]\((?:<[^>\n]*>|[^\s()<>]*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)/g, " ")
 		.replace(/<?\b[a-z][a-z0-9+.-]*:\/\/[^\s>)]*>?/gi, " ");
 	return /[?？]/.test(prose);
 }
