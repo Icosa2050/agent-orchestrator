@@ -63,9 +63,12 @@ export const FORK_ANSWER_MIN_CHARS = 140;
  */
 export function forkAsksReader(text: string): boolean {
 	const prose = text
-		.replace(/```[\s\S]*?(?:```|$)/g, " ")
-		.replace(/`[^`\n]*`/g, " ")
-		.replace(/\[([^\]\n]*)\]\([^)\s]*\)/g, "$1")
+		// Fenced blocks (``` or ~~~, closed by the same run or unclosed to the end).
+		.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " ")
+		// Code spans of any backtick run, which may wrap lines.
+		.replace(/(`+)[\s\S]*?\1/g, " ")
+		// Links and images, label and title included: "[What changed?](notes.md)" asks nothing.
+		.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, " ")
 		.replace(/<?\b[a-z][a-z0-9+.-]*:\/\/[^\s>)]*>?/gi, " ");
 	return /[?？]/.test(prose);
 }

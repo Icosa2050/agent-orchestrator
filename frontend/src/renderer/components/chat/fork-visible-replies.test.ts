@@ -104,6 +104,13 @@ describe("fork visible replies", () => {
 		expect(forkAsksReader("Merged [the PR](https://example.com/pr?id=5).")).toBe(false);
 		expect(forkAsksReader("Ran `ls foo?` fine.")).toBe(false);
 		expect(forkAsksReader("Done:\n```sh\nfind . -name '?.ts'\n```")).toBe(false);
+		expect(forkAsksReader("Done:\n~~~sh\nls foo?\n~~~")).toBe(false);
+		expect(forkAsksReader("Ran ``ls `x`?`` fine.")).toBe(false);
+		expect(forkAsksReader("Ran `ls\nfoo?` fine.")).toBe(false);
+		expect(forkAsksReader("Read [What changed?](./notes.md).")).toBe(false);
+		expect(forkAsksReader('Read [notes](./notes.md "What changed?").')).toBe(false);
+		expect(forkAsksReader("Read [notes](./notes.md). Merge it?")).toBe(true);
+		expect(forkAsksReader("Unclosed `span? stays prose")).toBe(true);
 		expect(forkHasSubstantiveReply([message("r", "user", "[done] x"), message("q", "assistant", "Should I spawn the worker?")])).toBe(true);
 		expect(forkHasSubstantiveReply([message("r", "user", "[done] x"), message("a", "assistant", "Noted.")])).toBe(false);
 		// A question that is only a Stop-hook repeat does not count twice, but its first copy does.

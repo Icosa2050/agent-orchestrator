@@ -86,6 +86,30 @@ describe("fork: visible orchestrator replies", () => {
 		expect(screen.getAllByText(STILL_WAITING)).toHaveLength(3);
 	});
 
+	it("keeps a question the agent asked mid-turn out of the fold, above the turn's last reply", async () => {
+		renderChat([
+			human("t1", "Ship the menus work"),
+			reply("t1", "progress", "I found the relevant component."),
+			reply("t1", "question", "Should I merge [#5051](https://example.com/pr?id=5051) now?"),
+			reply("t1", "final", "Merging it once CI is green."),
+		]);
+		expect(screen.getByText(/Should I merge/)).toBeVisible();
+		expect(screen.getByText("Merging it once CI is green.")).toBeVisible();
+		expect(screen.queryByText("I found the relevant component.")).toBeNull();
+		await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
+		expect(screen.getByText("I found the relevant component.")).toBeVisible();
+		expect(screen.getAllByText(/Should I merge/)).toHaveLength(1);
+	});
+
+	it("leaves a worker chat's mid-turn question under the fold, as upstream does", () => {
+		renderChat([
+			human("t1", "Ship the menus work"),
+			reply("t1", "question", "Should I merge #5051 now?"),
+			reply("t1", "final", "Merging it once CI is green."),
+		], "worker");
+		expect(screen.queryByText("Should I merge #5051 now?")).toBeNull();
+	});
+
 	it("leaves a running turn inline, as upstream draws it", () => {
 		renderChat(hookTurn(), "orchestrator", "running");
 		expect(screen.getByText(ANSWER)).toBeVisible();

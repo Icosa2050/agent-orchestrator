@@ -43,7 +43,7 @@ src/main/fork-version-floor.test.ts 2
 src/renderer/fork-local-usage.test.tsx 5
 src/renderer/lib/fork-report-links.test.ts 2
 src/renderer/components/chat/fork-visible-replies.test.ts 10
-src/renderer/components/chat/ChatWorkspaceForkVisibleReplies.test.tsx 7
+src/renderer/components/chat/ChatWorkspaceForkVisibleReplies.test.tsx 9
 src/main/telemetry-policy-file.test.ts 12
 src/shared/telemetry-policy.test.ts 18
 src/main/desktop-telemetry-controller.test.ts 20
