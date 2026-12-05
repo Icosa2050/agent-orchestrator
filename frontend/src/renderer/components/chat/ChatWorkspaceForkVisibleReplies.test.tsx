@@ -26,27 +26,27 @@ const human = (turnId: string, text: string) => message(turnId, `${turnId}-promp
 const report = (turnId: string, entry: string) => message(turnId, `${turnId}-report`, "user", "automation", `Reports since your previous turn:\n\n${entry}`);
 const reply = (turnId: string, id: string, text: string) => message(turnId, id, "assistant", "provider", text);
 
-function snapshot(items: ConversationItem[]): ConversationSnapshot {
+function snapshot(items: ConversationItem[], state: "completed" | "running" = "completed"): ConversationSnapshot {
 	const turnIds = [...new Set(items.map((item) => item.turnId!))];
 	return {
 		...chatFixtureEmpty,
 		latestSequence: Math.max(...items.map((item) => item.sequence)),
 		turns: turnIds.map((id) => ({
-			id, state: "completed" as const, providerTurnId: `provider-${id}`,
+			id, state, providerTurnId: `provider-${id}`,
 			requestedAt: items.find((item) => item.turnId === id)!.createdAt,
-			completedAt: items.filter((item) => item.turnId === id).at(-1)!.createdAt,
+			completedAt: state === "completed" ? items.filter((item) => item.turnId === id).at(-1)!.createdAt : undefined,
 		})),
 		items,
 	};
 }
 
-function renderChat(items: ConversationItem[], sessionRole: "orchestrator" | "worker" = "orchestrator") {
+function renderChat(items: ConversationItem[], sessionRole: "orchestrator" | "worker" = "orchestrator", state: "completed" | "running" = "completed") {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	queryClient.setQueryData(workspaceQueryKey, []);
 	render(
 		<QueryClientProvider client={queryClient}>
 			<TooltipProvider>
-				<ChatWorkspace snapshot={snapshot(items)} sessionRole={sessionRole} />
+				<ChatWorkspace snapshot={snapshot(items, state)} sessionRole={sessionRole} />
 			</TooltipProvider>
 		</QueryClientProvider>,
 	);
@@ -84,6 +84,13 @@ describe("fork: visible orchestrator replies", () => {
 		await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
 		expect(screen.getByText(/A hook blocked the turn from ending/)).toBeVisible();
 		expect(screen.getAllByText(STILL_WAITING)).toHaveLength(3);
+	});
+
+	it("leaves a running turn inline, as upstream draws it", () => {
+		renderChat(hookTurn(), "orchestrator", "running");
+		expect(screen.getByText(ANSWER)).toBeVisible();
+		expect(screen.getByText(/A hook blocked the turn from ending/)).toBeVisible();
+		expect(screen.queryByRole("button", { name: /Worked for/ })).toBeNull();
 	});
 
 	it("leaves a worker session's turn as upstream draws it", () => {

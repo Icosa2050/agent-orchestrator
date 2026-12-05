@@ -51,6 +51,21 @@ describe("fork visible replies", () => {
 		expect(forkLastSubstantiveReplyId(items)).toBe("a");
 	});
 
+	it("recognises the singular wording of the hook warning", () => {
+		const items = [message("a", "assistant", ANSWER), message("w", "assistant", "**Warning:** A hook blocked the turn from ending 1 consecutive time—overriding and ending turn.")];
+		expect(forkLastSubstantiveReplyId(items)).toBe("a");
+	});
+
+	it("keeps an answer that quotes the hook warning", () => {
+		const diagnosis = `The Stop hook is the problem. Claude Code ended the turn with "${HOOK_WARNING}" so the hook must check stop_hook_active.`;
+		const items = [message("i", "assistant", "I will investigate."), message("d", "assistant", diagnosis)];
+		expect(forkReplyNoise(items).size).toBe(0);
+		expect(forkLastSubstantiveReplyId(items)).toBe("d");
+		expect(forkHasSubstantiveReply(items)).toBe(true);
+		// Warning first, then a whole answer in the same message: not the bare warning either.
+		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\n${ANSWER} ${ANSWER}`)]).size).toBe(0);
+	});
+
 	it("has no substantive reply when the turn wrote only noise", () => {
 		const items = [message("p", "user", "Status?"), tool("t"), message("w", "assistant", HOOK_WARNING), message("e", "assistant", "   ")];
 		expect(forkLastSubstantiveReplyId(items)).toBeUndefined();

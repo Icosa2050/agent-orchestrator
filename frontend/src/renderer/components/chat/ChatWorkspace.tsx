@@ -7579,7 +7579,7 @@ function foldBackground(groups: readonly TimelineGroup[], index: WorkerUpdateInd
 		const spawnWaiting = waitingSpawns(group.items.flatMap((item) => spawnedWorker(item) ?? []), spawnedSessionIds(group.items), index, endedSpawns).length > 0;
 		const upstreamJudged = outcome && !teamWorking && !spawnWaiting ? turnStanding(group.items, outcome, index, carried) : "yours";
 		// Fork: chat seam (FORK.md). A background turn with a substantive reply stays in view instead of folding away.
-		const judged = upstreamJudged === "background" && !accountFailure(outcome!) && forkHasSubstantiveReply(group.items) ? "up" : upstreamJudged;
+		const judged = upstreamJudged === "background" && !accountFailure(outcome!) && !queued?.has(group.turnId!) && forkHasSubstantiveReply(group.items) ? "up" : upstreamJudged;
 		const standing = !group.turnId || !queued?.has(group.turnId) ? judged : judged === "background" ? "waiting" : "yours";
 		if (standing !== "background" && standing !== "waiting" && standing !== "failed") {
 			close();

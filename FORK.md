@@ -410,15 +410,18 @@ Fork rule, **orchestrator chats only** (`sessionRole === "orchestrator"`, the
 `workerUpdates` flag); worker chats are unchanged:
 
 - A settled turn keeps its last **substantive** assistant message in view (and
-  gives it the copy action). Harness noise never takes that place: the
-  "A hook blocked the turn from ending N consecutive times" warning, and a
-  verbatim repeat (whitespace-normalised) of an earlier assistant message in the
-  same turn, the status line a Stop hook makes the agent write again. A turn
-  with only noise falls back to upstream's choice.
+  gives it the copy action). Harness noise never takes that place: a reply
+  that is Claude Code's "Warning: A hook blocked the turn from ending N
+  consecutive times" message (it starts with the warning, optionally after
+  compaction output, and is at most 400 characters; an answer quoting the
+  warning stays an answer), and a verbatim repeat (whitespace-normalised) of an
+  earlier assistant message in the same turn, the status line a Stop hook makes
+  the agent write again. A turn with only noise falls back to upstream's choice.
 - A background-led turn that holds a substantive reply of at least
   `FORK_ANSWER_MIN_CHARS` (140) characters stands as `up` and stays in view.
   One-line acknowledgements ("Noted.") and noise-only turns keep folding into
-  the background line. Account-failure folding is unchanged. The orchestrator
+  the background line. Account-failure and queued ("waiting") folding are
+  unchanged. The orchestrator
   unread badge (`orchestrator-reply-store.ts`) still uses upstream's
   `turnStanding` unchanged.
 - Everything else in the fold is upstream's; expanding "Worked for" still

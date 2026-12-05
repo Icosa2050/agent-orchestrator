@@ -10,7 +10,14 @@
 
 import type { ConversationItem, ConversationMessage } from "../../types/conversation";
 
-const HOOK_WARNING = /A hook blocked the turn from ending \d+ consecutive times/i;
+// Claude Code's own message, as the whole reply: optionally after its compaction
+// output, never inside prose (an answer that quotes the warning stays an answer).
+const HOOK_WARNING = /^((?:Compacting(?:\.{3}| completed\.)\s*)*)(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\b/i;
+const HOOK_WARNING_MAX_CHARS = 400;
+const isHookWarning = (text: string) => {
+	const match = HOOK_WARNING.exec(text);
+	return match !== null && text.length - match[1]!.length <= HOOK_WARNING_MAX_CHARS;
+};
 
 const isReply = (item: ConversationItem): item is ConversationMessage =>
 	item.kind === "message" && item.role === "assistant" && item.text.trim() !== "";
@@ -27,7 +34,7 @@ export function forkReplyNoise(items: readonly ConversationItem[]): ReadonlySet<
 	for (const item of items) {
 		if (!isReply(item)) continue;
 		const text = normalized(item.text);
-		if (HOOK_WARNING.test(text) || seen.has(text)) noise.add(item.id);
+		if (isHookWarning(text) || seen.has(text)) noise.add(item.id);
 		seen.add(text);
 	}
 	return noise;
