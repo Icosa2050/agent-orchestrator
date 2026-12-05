@@ -10,19 +10,15 @@
 
 import type { ConversationItem, ConversationMessage } from "../../types/conversation";
 
-// Claude Code's own message as the whole reply: one or more back-to-back warning
-// paragraphs (it sometimes writes the warning twice), optionally after its
-// compaction output. An answer that quotes the warning, or goes on after it,
-// stays an answer.
-const COMPACTION = /^(?:Compacting(?:\.{3}| completed\.)\s*)*/i;
-const WARNING_START = /(?=(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\b)/i;
-const WARNING = /^(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\b/i;
-const HOOK_WARNING_MAX_CHARS = 400;
-const isHookWarning = (raw: string) => {
-	const text = raw.trim();
-	const warnings = text.slice(COMPACTION.exec(text)![0].length).split(WARNING_START);
-	return warnings.every((warning) => WARNING.test(warning) && !warning.includes("\n") && warning.length <= HOOK_WARNING_MAX_CHARS);
-};
+// Claude Code's own message as the whole reply: its compaction output and the
+// override warning, in Claude Code's exact words, written once or more and
+// nothing else. A reply with any other text (an answer that quotes the warning
+// or goes on after it, or a reworded warning) counts as written by the agent,
+// so an unknown variant falls back to upstream's choice instead of hiding text.
+const COMPACTION = /Compacting(?:\.{3}| completed\.)/gi;
+const HOOK_WARNING = /(?:\*\*Warning:\*\*|Warning:) A hook blocked the turn from ending \d+ consecutive times?\s*[—–-]+\s*overriding and ending turn\.(?:\s*For Stop\/SubagentStop hooks, check stop_hook_active in the input and return success while it['’]s true\.)?(?:\s*Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit\.)?/gi;
+const isHookWarning = (text: string) =>
+	text.search(HOOK_WARNING) >= 0 && text.replace(HOOK_WARNING, "").replace(COMPACTION, "").trim() === "";
 
 const isReply = (item: ConversationItem): item is ConversationMessage =>
 	item.kind === "message" && item.role === "assistant" && item.text.trim() !== "";

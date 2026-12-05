@@ -13,7 +13,7 @@ const tool = (id: string): ConversationItem => ({
 	status: "completed", summary: "ls", detail: { command: "ls" }, createdAt: "2026-12-04T06:54:00Z",
 });
 
-const HOOK_WARNING = "**Warning:** A hook blocked the turn from ending 9 consecutive times—overriding and ending turn. For Stop/SubagentStop hooks, check stop_hook_active in the input.";
+const HOOK_WARNING = "**Warning:** A hook blocked the turn from ending 9 consecutive times — overriding and ending turn. For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit.";
 const ANSWER = "Both hosts are now free for the Orchestrator update. On mini-pro-1, nebrivo-99 has quit its app and released the reservation. It is waiting for my go to continue.";
 const STILL_WAITING = "Still waiting on your decisions (seven defects, oil CO2 option) and the App Review build.";
 
@@ -52,8 +52,10 @@ describe("fork visible replies", () => {
 	});
 
 	it("recognises the hook warning written twice in one message", () => {
-		const items = [message("a", "assistant", ANSWER), message("w", "assistant", `${HOOK_WARNING}${HOOK_WARNING}`)];
-		expect(forkLastSubstantiveReplyId(items)).toBe("a");
+		for (const twice of [`${HOOK_WARNING}${HOOK_WARNING}`, `${HOOK_WARNING}\n\n${HOOK_WARNING}`]) {
+			const items = [message("a", "assistant", ANSWER), message("w", "assistant", twice)];
+			expect(forkLastSubstantiveReplyId(items)).toBe("a");
+		}
 	});
 
 	it("recognises the singular wording of the hook warning", () => {
@@ -68,9 +70,11 @@ describe("fork visible replies", () => {
 		expect(forkLastSubstantiveReplyId(items)).toBe("d");
 		expect(forkHasSubstantiveReply(items)).toBe(true);
 		// Warning first, then an answer in the same message (short or long): not the bare warning either.
-		expect(`${HOOK_WARNING}\n\n${ANSWER}`.length).toBeLessThan(400);
 		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\n${ANSWER}`)]).size).toBe(0);
 		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\nDone.`)]).size).toBe(0);
+		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING} Done.`)]).size).toBe(0);
+		// A reworded warning is not recognised, so it falls back to being shown, as upstream does.
+		expect(forkReplyNoise([message("w", "assistant", "**Warning:** A hook blocked the turn from ending 9 consecutive times. Something new.")]).size).toBe(0);
 		expect(forkReplyNoise([message("w", "assistant", `${HOOK_WARNING}\n\n${ANSWER} ${ANSWER}`)]).size).toBe(0);
 	});
 
