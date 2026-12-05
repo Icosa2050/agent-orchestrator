@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/agent/codewhale"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
+
+// codewhaleFixtureNow is a day after the fixture's updated_at, so Scan's
+// recentDays window does not age the fixture out as the calendar moves on.
+func codewhaleFixtureNow() time.Time { return time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC) }
 
 func writeCodewhaleImport(t *testing.T, root, cwd string) string {
 	t.Helper()
@@ -36,6 +41,7 @@ func TestCodewhaleImportAndPrivateNativeIdentity(t *testing.T) {
 	st := &importStore{projects: []domain.ProjectRecord{{ID: "synthetic-cw", Path: cwd}}}
 	svc := New(st, "", func(domain.AgentHarness) bool { return true })
 	svc.roots = map[domain.AgentHarness]string{domain.HarnessCodewhale: root}
+	svc.now = codewhaleFixtureNow // the fixture's updated_at must stay within recentDays
 	preview, err := svc.Scan(context.Background())
 	if err != nil || len(preview.Candidates) != 1 {
 		t.Fatalf("scan = %#v, %v", preview, err)
@@ -80,6 +86,7 @@ func TestCodewhaleScanRefusesNativeHistoryAndApprovalSidecars(t *testing.T) {
 			st := &importStore{projects: []domain.ProjectRecord{{ID: "synthetic-sidecar", Path: cwd}}}
 			svc := New(st, "", nil)
 			svc.roots = map[domain.AgentHarness]string{domain.HarnessCodewhale: root}
+			svc.now = codewhaleFixtureNow // so only the sidecar, not the fixture's age, keeps it out
 			preview, err := svc.Scan(context.Background())
 			if err != nil || len(preview.Candidates) != 0 {
 				t.Fatalf("dependent snapshot offered: %#v, %v", preview, err)
