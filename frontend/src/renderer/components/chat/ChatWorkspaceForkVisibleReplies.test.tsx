@@ -1,0 +1,115 @@
+/**
+ * Fork-only (FORK.md "Chat seam: visible orchestrator replies"). An orchestrator's
+ * settled turn keeps its written answer in view: harness noise after it never takes
+ * its place outside "Worked for", and a background-led turn that answered in
+ * writing stays out of the background-updates line.
+ */
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { ChatWorkspace } from "./ChatWorkspace";
+import { workspaceQueryKey } from "../../hooks/useWorkspaceQuery";
+import { chatFixtureEmpty } from "../../lib/chat-fixture";
+import type { ConversationItem, ConversationMessage, ConversationSnapshot } from "../../types/conversation";
+import { TooltipProvider } from "../ui/tooltip";
+
+const at = (second: number) => `2026-12-04T06:54:${String(second).padStart(2, "0")}Z`;
+
+let sequence = 0;
+function message(turnId: string, id: string, role: "user" | "assistant", origin: ConversationMessage["origin"], text: string): ConversationMessage {
+	sequence += 1;
+	return { kind: "message", id, turnId, sequence, revision: 0, role, origin, streaming: false, createdAt: at(sequence), text };
+}
+const human = (turnId: string, text: string) => message(turnId, `${turnId}-prompt`, "user", "human", text);
+const report = (turnId: string, entry: string) => message(turnId, `${turnId}-report`, "user", "automation", `Reports since your previous turn:\n\n${entry}`);
+const reply = (turnId: string, id: string, text: string) => message(turnId, id, "assistant", "provider", text);
+
+function snapshot(items: ConversationItem[]): ConversationSnapshot {
+	const turnIds = [...new Set(items.map((item) => item.turnId!))];
+	return {
+		...chatFixtureEmpty,
+		latestSequence: Math.max(...items.map((item) => item.sequence)),
+		turns: turnIds.map((id) => ({
+			id, state: "completed" as const, providerTurnId: `provider-${id}`,
+			requestedAt: items.find((item) => item.turnId === id)!.createdAt,
+			completedAt: items.filter((item) => item.turnId === id).at(-1)!.createdAt,
+		})),
+		items,
+	};
+}
+
+function renderChat(items: ConversationItem[], sessionRole: "orchestrator" | "worker" = "orchestrator") {
+	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	queryClient.setQueryData(workspaceQueryKey, []);
+	render(
+		<QueryClientProvider client={queryClient}>
+			<TooltipProvider>
+				<ChatWorkspace snapshot={snapshot(items)} sessionRole={sessionRole} />
+			</TooltipProvider>
+		</QueryClientProvider>,
+	);
+}
+
+const ANSWER = "Both hosts are now free for the Orchestrator update. On mini-pro-1, nebrivo-99 has quit its app and released the reservation. It is waiting for my go to continue.";
+const STILL_WAITING = "Still waiting on your decisions (seven defects, oil CO2 option) and the App Review build.";
+const HOOK_WARNING = "**Warning:** A hook blocked the turn from ending 9 consecutive times—overriding and ending turn.";
+
+function hookTurn(): ConversationItem[] {
+	return [
+		human("t1", "Is pro-1 free yet?"),
+		reply("t1", "status-1", STILL_WAITING),
+		reply("t1", "status-2", STILL_WAITING),
+		reply("t1", "answer", ANSWER),
+		reply("t1", "status-3", STILL_WAITING),
+		reply("t1", "warning", HOOK_WARNING),
+	];
+}
+
+describe("fork: visible orchestrator replies", () => {
+	it("keeps a normal turn's last reply in view and its earlier prose under Worked for", async () => {
+		renderChat([human("t1", "Inspect the implementation"), reply("t1", "mid", "I found the relevant component."), reply("t1", "final", "The implementation is correct.")]);
+		expect(screen.getByText("The implementation is correct.")).toBeVisible();
+		expect(screen.queryByText("I found the relevant component.")).toBeNull();
+		await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
+		expect(screen.getByText("I found the relevant component.")).toBeVisible();
+	});
+
+	it("keeps the answer in view when a Stop-hook warning and repeated status lines end the turn", async () => {
+		renderChat(hookTurn());
+		expect(screen.getByText(ANSWER)).toBeVisible();
+		expect(screen.queryByText(/A hook blocked the turn from ending/)).toBeNull();
+		// Expanding the fold still shows everything the turn wrote.
+		await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
+		expect(screen.getByText(/A hook blocked the turn from ending/)).toBeVisible();
+		expect(screen.getAllByText(STILL_WAITING)).toHaveLength(3);
+	});
+
+	it("leaves a worker session's turn as upstream draws it", () => {
+		renderChat(hookTurn(), "worker");
+		expect(screen.getByText(/A hook blocked the turn from ending/)).toBeVisible();
+		expect(screen.queryByText(ANSWER)).toBeNull();
+	});
+
+	it("keeps a background-led turn that answered in writing out of the background line", () => {
+		renderChat([
+			report("t1", "[done] [Menus](ao://sessions/proj/proj-285)\nMenus render above the browser."),
+			reply("t1", "answer", ANSWER),
+		]);
+		expect(screen.queryByTestId("background-updates")).toBeNull();
+		expect(screen.getByText(ANSWER)).toBeVisible();
+	});
+
+	it("still folds background turns that wrote only an acknowledgement or harness noise", () => {
+		renderChat([
+			report("t1", "[done] [Menus](ao://sessions/proj/proj-285)\nMenus render above the browser."),
+			reply("t1", "ack", "Noted."),
+			report("t2", "[done] [iOS pages](ao://sessions/proj/proj-286)\nPages load over the tunnel."),
+			reply("t2", "warning", HOOK_WARNING),
+		]);
+		expect(screen.getByTestId("background-updates")).toHaveTextContent(/^2 background updates/);
+		expect(screen.queryByText("Noted.")).toBeNull();
+		expect(screen.queryByText(/A hook blocked the turn from ending/)).toBeNull();
+	});
+});

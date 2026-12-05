@@ -231,9 +231,10 @@ scan_lines "+" "" "$secrets" |
 # (and every "Fork: disk seam" line, FORK.md "Disk-write seam")
 # (and every "Fork: report seam" line, FORK.md "Sync 2026-11-29 additions")
 # (and every "Fork: retention seam" line, FORK.md "Provider event retention")
+# (and every "Fork: chat seam" line, FORK.md "Chat seam: visible orchestrator replies")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: (fleet|usage|report|disk|retention) seam'
+seam_marker='Fork: (fleet|usage|report|disk|retention|chat) seam'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }

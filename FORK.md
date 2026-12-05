@@ -395,6 +395,42 @@ markers. Tests: `./internal/forkretention` (all),
 upstream renames a column the purge reads), `TestForkRetentionWiring*`
 (`./internal/daemon`), all in `protected-tests.sh`.
 
+## Chat seam: visible orchestrator replies
+
+Upstream folds a settled turn's work, including earlier assistant prose, into a
+closed "Worked for" row and keeps only the turn's last non-empty assistant
+message in view. Since upstream #8889/#9210 it also folds a settled turn opened
+by worker traffic (`ao send`, reports) into a collapsed "background updates"
+line unless the reply asks something. For an orchestrator this hid answers the
+owner had watched stream (investigation 2026-12-04): a trailing Claude Code
+Stop-hook warning took the answer's place, and replies to `ao send` vanished
+into the background line. Nothing was lost; it was display only.
+
+Fork rule, **orchestrator chats only** (`sessionRole === "orchestrator"`, the
+`workerUpdates` flag); worker chats are unchanged:
+
+- A settled turn keeps its last **substantive** assistant message in view (and
+  gives it the copy action). Harness noise never takes that place: the
+  "A hook blocked the turn from ending N consecutive times" warning, and a
+  verbatim repeat (whitespace-normalised) of an earlier assistant message in the
+  same turn, the status line a Stop hook makes the agent write again. A turn
+  with only noise falls back to upstream's choice.
+- A background-led turn that holds a substantive reply of at least
+  `FORK_ANSWER_MIN_CHARS` (140) characters stands as `up` and stays in view.
+  One-line acknowledgements ("Noted.") and noise-only turns keep folding into
+  the background line. Account-failure folding is unchanged. The orchestrator
+  unread badge (`orchestrator-reply-store.ts`) still uses upstream's
+  `turnStanding` unchanged.
+- Everything else in the fold is upstream's; expanding "Worked for" still
+  shows every message.
+
+Code: `frontend/src/renderer/components/chat/fork-visible-replies.ts`. It
+attaches through four lines in `ChatWorkspace.tsx` marked `Fork: chat seam
+(FORK.md)` (the import, the final-reply id, the final-run index, the
+background standing in `foldBackground`); the guard counts them with the other
+seam markers. Tests: `fork-visible-replies.test.ts` and
+`ChatWorkspaceForkVisibleReplies.test.tsx`, both in `protected-tests.sh`.
+
 ## Upstream-sync review procedure (mandatory)
 
 Never use GitHub's "Sync fork" button, `gh repo sync` or the merge-upstream
