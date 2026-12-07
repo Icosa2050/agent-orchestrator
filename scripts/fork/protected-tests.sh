@@ -91,6 +91,7 @@ backend_tests='
 ./internal/storage/sqlite/store ^TestForkProviderEventRetention 4
 ./internal/daemon ^TestForkRetentionWiring 1
 ./internal/storage/sqlite/store ^(TestForkLimitPeriodsAcceptAnyProvider|TestForkUpgradeKeepsLimitHistory)$ 2
+./internal/storage/sqlite ^TestForkAgentLimitPeriodsAnyProviderUpDown$ 1
 ./internal/storage/sqlite ^(TestOpenRefuses|TestOpenWithSchemaPolicyAllowsANewerDatabase|TestOpenAcceptsDatabaseAtTheEmbeddedHead) 6
 '
 
