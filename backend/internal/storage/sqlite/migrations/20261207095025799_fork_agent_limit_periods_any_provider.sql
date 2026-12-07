@@ -63,6 +63,9 @@ DROP TABLE agent_limit_days;
 ALTER TABLE agent_limit_days_next RENAME TO agent_limit_days;
 
 -- +goose Down
+-- The old CHECK cannot hold other providers: like upstream 20261130123509238's
+-- Down, keep the claude/codex rows and drop the rest. Fleet rollback restores
+-- an ao.db backup or sets AO_ALLOW_NEWER_SCHEMA=1 instead (FORK.md).
 CREATE TABLE agent_limit_periods_previous (
     provider          TEXT    NOT NULL CHECK (provider IN ('claude', 'codex')),
     login             TEXT    NOT NULL CHECK (trim(login) <> ''),

@@ -205,6 +205,11 @@ func TestForkUpgradeKeepsLimitHistory(t *testing.T) {
 		counts[name] = tableCount(t, db, name)
 	}
 	resetsBefore := tableRows(t, db, "(SELECT id, rate_limit_primary_resets_at, rate_limit_secondary_resets_at FROM conversations)", "id")
+	const limitIndexes = "(SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name IN ('agent_limit_readings', 'agent_limit_periods', 'agent_limit_days'))"
+	indexesBefore := tableRows(t, db, limitIndexes, "name")
+	if len(indexesBefore) == 0 {
+		t.Fatal("the fork-main limit tables have no indexes to compare")
+	}
 	mustNoError(t, db.Close())
 
 	// The synced build opens it: goose applies the missing upstream migrations
@@ -233,11 +238,9 @@ func TestForkUpgradeKeepsLimitHistory(t *testing.T) {
 	if got := tableRows(t, after, "(SELECT id, rate_limit_primary_resets_at, rate_limit_secondary_resets_at FROM conversations)", "id"); !slices.Equal(got, resetsBefore) {
 		t.Fatalf("conversation reset columns changed: %q, want %q", got, resetsBefore)
 	}
-	for _, index := range []string{"agent_limit_readings_read_at", "agent_limit_periods_last_read_at"} {
-		var n int
-		if err := after.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, index).Scan(&n); err != nil || n != 1 {
-			t.Fatalf("index %s missing after upgrade (n=%d, err=%v)", index, n, err)
-		}
+	// Every index the rebuilt tables had on fork main comes back by name.
+	if got := tableRows(t, after, limitIndexes, "name"); !slices.Equal(got, indexesBefore) {
+		t.Fatalf("limit table indexes changed on upgrade:\nbefore %q\nafter  %q", indexesBefore, got)
 	}
 	var version int64
 	if err := after.QueryRow(`SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&version); err != nil || version != 20261207095025799 {
