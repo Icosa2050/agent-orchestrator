@@ -639,6 +639,11 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   its fake run file to `~/.ao/dev/running.json`, the Icosa build's default run
   file (host launch profile), which the bundled `ao status` reads; upstream's
   `~/.ao/running.json` made every host-package job fail.
+- **No Sentry DSN for Icosa versions.** The bundle carries upstream's
+  hard-coded Sentry DSNs (#9630), resolved only for a published build
+  (`AO_PUBLISHED_BUILD=1`, which `build-icosa-local.sh` unsets) with a
+  published version (`-icosa.N` never matches). `fork-sentry-dsn.test.ts`
+  pins the version gate for the daemon and Electron main.
 - **Updater never crashes main (owner, pass 2).** electron-updater builds its
   platform updater on first read of `autoUpdater`, and `MacUpdater` throws for
   a non-semver app version; read at module load that was an uncaught exception
