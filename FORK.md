@@ -640,6 +640,11 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   `C:/...` on Windows) with `filepath` paths, so two Destroy tests failed in
   the windows-workspace lane and the negative checks passed vacuously. A
   `worktreeList` helper returns the list with OS separators. Test-only.
+- **Windows CLI test paths.** Upstream's `TestBotCreatePostsDefinitionWithAbsoluteRepoPaths`
+  and `TestE2E_SpawnAndProjectAddDTORoundTrip/project_add` expected the
+  literal `/src/web` and `/repo/mer`; the CLI resolves them with
+  `filepath.Abs`, which adds a drive on Windows. The expected values now come
+  from `filepath.Abs` too (unchanged on Unix). Test-only.
 - **Host installer test (#9355).** `scripts/install.test.sh` section 16 writes
   its fake run file to `~/.ao/dev/running.json`, the Icosa build's default run
   file (host launch profile), which the bundled `ao status` reads; upstream's

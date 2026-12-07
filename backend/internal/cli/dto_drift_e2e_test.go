@@ -299,8 +299,11 @@ func TestE2E_SpawnAndProjectAddDTORoundTrip(t *testing.T) {
 		}
 
 		got := projects.added
-		if got.Path != "/repo/mer" {
-			t.Errorf("Path = %q, want %q", got.Path, "/repo/mer")
+		// Fork: Windows test fix (FORK.md). The CLI resolves --path with
+		// filepath.Abs, which gives "/repo/mer" a drive on Windows.
+		wantPath, _ := filepath.Abs("/repo/mer")
+		if got.Path != wantPath {
+			t.Errorf("Path = %q, want %q", got.Path, wantPath)
 		}
 		if got.ProjectID == nil || *got.ProjectID != "demo" {
 			t.Errorf("ProjectID = %v, want %q (CLI json:\"projectId\" vs AddInput)", got.ProjectID, "demo")
