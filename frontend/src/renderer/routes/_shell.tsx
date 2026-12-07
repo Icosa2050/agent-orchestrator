@@ -104,6 +104,8 @@ import { useFollowSystemTheme } from "../hooks/useFollowSystemTheme";
 import { CLOUD_PROJECT_KIND, CLOUD_STANDALONE_WORKSPACE_ID, newestActiveOrchestrator, isScratchpadWorkspace, sessionIsActive, sessionLastMessageTimestamp, STANDALONE_WORKSPACE_ID, toProjectKind, type WorkspaceSession, type WorkspaceSummary } from "../types/workspace";
 import type { components } from "../../api/schema";
 import { parseArtifactLink, parseSessionLink, resolveSessionLink } from "../lib/session-links";
+import { sessionLinkHostScope, withoutLinkQuery } from "../lib/fork-session-link-host";
+import { sessionDeepLinkHost } from "../../shared/deep-links";
 import { useAgentInventoryTelemetry, useSetupCheckedTelemetry } from "../hooks/useAgentInventoryTelemetry";
 import { useSessionSwitchSnap } from "../hooks/useSessionSwitchSnap";
 import { useHeldSession } from "../hooks/useHeldSession";
@@ -467,6 +469,11 @@ function ShellLayout() {
 	workspacesRef.current = workspaces;
 	const remoteWorkspacesRef = useRef(remoteWorkspaces);
 	remoteWorkspacesRef.current = remoteWorkspaces;
+	// Fork: fleet seam (FORK.md, M6). Session links name their machine with
+	// ?host=; the shell resolves them there only (fork-session-link-host.ts).
+	const remoteHostsRef = useRef(remoteHosts);
+	remoteHostsRef.current = remoteHosts;
+	const localHostIdRef = useRef<string | undefined>(undefined);
 	const daemonStatus = useDaemonStatus(queryClient);
 	const daemonIsReady = daemonStatus.state === "ready";
 	// Warm the lazy chunks the first session open needs once the app is idle, so
@@ -1616,7 +1623,21 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 			pendingSessionDeepLinkRef.current = null;
 			// Main hands over icosa-orchestrator://sessions/… (the fork's only OS
 			// scheme, FORK.md); ao-app:// and ao:// forms are read the same way.
-			const link = rawUrl.replace(/^(?:icosa-orchestrator|ao(?:-app)?):\/\//i, "ao://");
+			// Fork: fleet seam (FORK.md, M6). A ?host= link resolves on that
+			// machine only; this machine's own id is read once, on first need.
+			const hostScope = sessionLinkHostScope(sessionDeepLinkHost(rawUrl), localHostIdRef.current, remoteHostsRef.current.map((host) => host.hostId));
+			if (hostScope.kind === "unknown" && localHostIdRef.current === undefined) {
+				void Promise.resolve().then(() => apiClient.GET("/api/v1/identity")).then(({ data }) => data?.hostId ?? "", () => "").then((hostId) => {
+					localHostIdRef.current = hostId;
+					if (request === sessionDeepLinkRequestRef.current) handleSessionDeepLink(rawUrl);
+				});
+				return;
+			}
+			if (hostScope.kind === "unknown") {
+				useUiStore.getState().showGlobalToast(t("deepLink.sessionHostUnavailable"));
+				return;
+			}
+			const link = withoutLinkQuery(rawUrl.replace(/^(?:icosa-orchestrator|ao(?:-app)?):\/\//i, "ao://"));
 			const artifact = parseArtifactLink(link);
 			const target = parseSessionLink(link) ?? artifact;
 			const workspaces = workspacesRef.current;
@@ -1624,9 +1645,9 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 			// Resolve the session and its owning workspace from the same list:
 			// a local and a remote project can share an id, and the workspace
 			// supplies the hostId for the route and artifact requests.
-			const resolvedLocal = target ? resolveSessionLink(link, workspaces) : undefined;
-			const remoteHolders = target && !resolvedLocal
-				? remoteWorkspaces.flatMap((entry) => {
+			const resolvedLocal = target && hostScope.kind !== "remote" ? resolveSessionLink(link, workspaces) : undefined;
+			const remoteHolders = target && !resolvedLocal && hostScope.kind !== "local"
+				? remoteWorkspaces.filter((entry) => hostScope.kind !== "remote" || entry.hostId === hostScope.hostId).flatMap((entry) => {
 					const session = entry.id === target.projectId ? entry.sessions.find((candidate) => candidate.id === target.sessionId) : undefined;
 					return session ? [{ entry, lastUsed: sessionLastMessageTimestamp(session) }] : [];
 				}).sort((a, b) => b.lastUsed - a.lastUsed)
@@ -1656,6 +1677,13 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 				const missOnFailedHost = target !== undefined && remoteFailedHostIds.some((hostId) =>
 					remoteWorkspacesRef.current.some((entry) => entry.hostId === hostId && entry.id === target.projectId));
 				const showMiss = (unavailable: boolean) => useUiStore.getState().showGlobalToast(t(unavailable ? "deepLink.sessionHostUnavailable" : "deepLink.sessionNotFound"));
+				// Fork: fleet seam (M6). A link scoped to one machine never falls
+				// back to another (or to Cloud): report it missing or unreachable.
+				if (hostScope.kind === "local") return showMiss(false);
+				if (hostScope.kind === "remote") {
+					const host = remoteHostsRef.current.find((entry) => entry.hostId === hostScope.hostId);
+					return showMiss(host?.status !== "connected" || remoteFailedHostIds.includes(hostScope.hostId));
+				}
 				if (target && cloudLookupPending) {
 					pendingSessionDeepLinkRef.current = rawUrl;
 					return;

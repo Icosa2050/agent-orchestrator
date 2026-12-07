@@ -274,7 +274,7 @@ vi.mock("../hooks/useDaemonStatus", () => ({
 
 vi.mock("../lib/api-client", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../lib/api-client")>()),
-	apiClient: { POST: vi.fn(), DELETE: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() },
+	apiClient: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() },
 	apiErrorCode: (error: { code?: string } | undefined) => error?.code,
 	apiErrorMessage: (error: { message?: string } | undefined) => error?.message ?? "request failed",
 	hasTrustedApiBaseUrl: () => true,
@@ -561,6 +561,7 @@ beforeEach(() => {
 	shellMocks.state.shellValue = undefined;
 	vi.mocked(apiClient.PATCH).mockReset().mockResolvedValue({ error: undefined });
 	vi.mocked(apiClient.PUT).mockReset().mockResolvedValue({ error: undefined });
+	vi.mocked(apiClient.GET).mockReset().mockResolvedValue({ data: { hostId: "h_local", apiVersion: 1 }, error: undefined } as never);
 	shellMocks.queryClient.fetchQuery.mockReset().mockResolvedValue(workspaces);
 	shellMocks.queryClient.getQueryData.mockReset().mockReturnValue(workspaces);
 	shellMocks.queryClient.getQueryState.mockReset().mockReturnValue({ dataUpdatedAt: 0 });
@@ -1952,6 +1953,64 @@ describe("shell session deep links", () => {
 			params: { hostId: "box-b", projectId: "proj-remote", sessionId: "sess-remote" },
 		});
 		expect(useUiStore.getState().globalToast).toBeNull();
+	});
+
+	// Fork: fleet seam (FORK.md, M6). A ?host= link opens on that machine only:
+	// project and session ids collide across machines (PR #65 review).
+	describe("fork: links that name their machine", () => {
+		const twoRemotes = () => {
+			useUiStore.setState({ remoteHosts: true });
+			shellMocks.state.remoteHostsState = { hosts: [{ hostId: "box-a", status: "connected" }, { hostId: "box-b", status: "connected" }], listed: true, settled: true, refresh: async () => undefined };
+			shellMocks.state.remoteLoadedProjectHostIds = ["box-a", "box-b"];
+			shellMocks.state.remoteLoadedSessionHostIds = ["box-a", "box-b"];
+			shellMocks.state.workspaces = [
+				{ id: "ao", name: "Local", path: "/local", sessions: [{ id: "ao-1", status: "working" }] },
+			] as unknown as WorkspaceSummary[];
+			shellMocks.state.workspaceQuery = { data: shellMocks.state.workspaces, dataUpdatedAt: 0, isError: false, isSuccess: true };
+			shellMocks.state.remoteWorkspaces = [
+				{ id: "ao", hostId: "box-a", sessions: [{ id: "ao-1", status: "working", lastInteractionAt: "2026-12-01T10:00:00Z" }] },
+				{ id: "ao", hostId: "box-b", sessions: [{ id: "ao-1", status: "working", lastInteractionAt: "2026-12-02T10:00:00Z" }] },
+			] as unknown as WorkspaceSummary[];
+		};
+
+		it("opens the named remote, not this machine or the most recent remote", async () => {
+			twoRemotes();
+			await renderShellWithReadyDaemon();
+			emitSessionDeepLink("icosa-orchestrator://sessions/ao/ao-1?host=box-a");
+			expect(shellMocks.navigate).toHaveBeenCalledWith({
+				to: "/host/$hostId/project/$projectId/session/$sessionId",
+				params: { hostId: "box-a", projectId: "ao", sessionId: "ao-1" },
+			});
+			expect(useUiStore.getState().globalToast).toBeNull();
+		});
+
+		it("opens this machine's session when the link names this machine", async () => {
+			twoRemotes();
+			await renderShellWithReadyDaemon();
+			emitSessionDeepLink("icosa-orchestrator://sessions/ao/ao-1?host=h_local");
+			await waitFor(() => expect(shellMocks.navigate).toHaveBeenCalledWith({
+				to: "/projects/$projectId/sessions/$sessionId",
+				params: { projectId: "ao", sessionId: "ao-1" },
+			}));
+		});
+
+		it("reports the named remote unavailable instead of falling back", async () => {
+			twoRemotes();
+			shellMocks.state.remoteHostsState = { hosts: [{ hostId: "box-a", status: "offline" }, { hostId: "box-b", status: "connected" }], listed: true, settled: true, refresh: async () => undefined };
+			shellMocks.state.remoteWorkspaces = shellMocks.state.remoteWorkspaces.filter((entry) => entry.hostId !== "box-a");
+			await renderShellWithReadyDaemon();
+			emitSessionDeepLink("icosa-orchestrator://sessions/ao/ao-1?host=box-a");
+			expect(shellMocks.navigate).not.toHaveBeenCalled();
+			expect(useUiStore.getState().globalToast).not.toBeNull();
+		});
+
+		it("refuses a link from a machine that is neither this one nor a saved remote", async () => {
+			twoRemotes();
+			await renderShellWithReadyDaemon();
+			emitSessionDeepLink("icosa-orchestrator://sessions/ao/ao-1?host=h_stranger");
+			await waitFor(() => expect(useUiStore.getState().globalToast).not.toBeNull());
+			expect(shellMocks.navigate).not.toHaveBeenCalled();
+		});
 	});
 
 	it("holds only a Cloud lookup while the Cloud org loads, then opens a Cloud session the lists do not have", async () => {
