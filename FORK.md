@@ -629,6 +629,12 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   (`controllers/fork_session_link.go`), never a hosted page. Only the fork
   scheme is registered (`forge.config.ts`, `session-deep-link.ts`:
   `Fork: scheme seam`). `TestForkSessionLinkURLIsLocal`.
+  A link's `?host=` survives `normalizeSessionDeepLink`, and the shell
+  resolves it on that machine only (this one, by `/api/v1/identity`, or that
+  saved remote), reporting it unavailable instead of opening a same-id session
+  on another machine (`renderer/lib/fork-session-link-host.ts`, `_shell.tsx`:
+  `Fork: fleet seam`). `fork-session-link-host.test.ts` (protected) and the
+  shell tests "fork: links that name their machine".
 - **No Orchestrator Cloud in prompts (M8, G7).** The orchestrator prompt has no
   "Orchestrator Cloud" section (`prompt.go`, `cloud: false`), `ao cloud`
   refuses, and the first-run onboarding guide (#9724) is rewritten line by
