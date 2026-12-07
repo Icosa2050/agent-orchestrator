@@ -639,7 +639,9 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   `botrepos/workspace_test.go` compared `git worktree list` (which prints
   `C:/...` on Windows) with `filepath` paths, so two Destroy tests failed in
   the windows-workspace lane and the negative checks passed vacuously. A
-  `worktreeList` helper returns the list with OS separators. Test-only.
+  `worktreeList` helper returns the list with OS separators, and `listed`
+  also matches the path with its existing part resolved (Windows runners give
+  `t.TempDir` an 8.3 short name, git prints the long one). Test-only.
 - **Windows CLI test paths.** Upstream's `TestBotCreatePostsDefinitionWithAbsoluteRepoPaths`
   and `TestE2E_SpawnAndProjectAddDTORoundTrip/project_add` expected the
   literal `/src/web` and `/repo/mer`; the CLI resolves them with
