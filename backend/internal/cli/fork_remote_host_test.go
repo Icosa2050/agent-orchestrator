@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 )
 
 // forkListenerDaemon is a loopback daemon that answers the mobile control
@@ -399,6 +401,27 @@ func TestForkHostFleetWithAgentTokenOnlyRefusedOutsideASession(t *testing.T) {
 	out, err := env.run(t, "session", "ls", "--fleet", "--json")
 	if err != nil || !strings.Contains(out, "remote-1") {
 		t.Fatalf("inside a session: %q %v", out, err)
+	}
+}
+
+// A session's user terminal tab (AO_SHELL_TERMINAL) presents AO_TOKEN like any
+// outside caller (callerSession), so the remote rule applies there too (PR #65 review).
+func TestForkHostAgentTokenInSessionTerminalTabRefused(t *testing.T) {
+	env := newRemoteTestEnv(t)
+	host := newFakeRemoteHost(t, "host-r")
+	env.add(t, "mini", host)
+	t.Setenv("AO_TOKEN", "aot_example")
+	t.Setenv("AO_SESSION_ID", "nebrivo-7")
+	t.Setenv(caller.ShellTerminalEnv, "1")
+	before := len(host.seen())
+	for _, args := range [][]string{{"--host", "mini", "usage", "limits"}, {"session", "ls", "--fleet", "--json"}} {
+		_, err := env.run(t, args...)
+		if ExitCode(err) != exitRefused || !strings.Contains(err.Error(), "AO_TOKEN") {
+			t.Fatalf("%v from a session's terminal tab: err = %v (exit %d)", args, err, ExitCode(err))
+		}
+	}
+	if len(host.seen()) != before {
+		t.Fatalf("refused call reached the host: %v", host.seen()[before:])
 	}
 }
 

@@ -616,7 +616,7 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
 - The installed `using-ao` skill index drops upstream's `ao cloud` row; the
   rest of its command pages still describe upstream Cloud flags, which the
   CLI refuses (`TestForkPromptHasNoCloudSection` also reads `SKILL.md`). #9846's refusal of `--host` with
-  `AO_TOKEN` applies only outside a session (`AO_SESSION_ID` empty, and it also refuses `--fleet` reads when remotes are saved, `TestForkHostFleetWithAgentTokenOnlyRefusedOutsideASession`):
+  `AO_TOKEN` applies only outside a session (`AO_SESSION_ID` empty, and it also refuses `--fleet` reads when remotes are saved, `TestForkHostFleetWithAgentTokenOnlyRefusedOutsideASession`; "outside a session" is `callerSession()`, so a session's user terminal tab counts as outside, `TestForkHostAgentTokenInSessionTerminalTabRefused`):
   Orchestrator never injects `AO_TOKEN` into its sessions (tokens are minted
   only by `ao token create`), and in-session dispatch helpers such as
   `ao usage limits --host <name>` keep working. `--dry-run` with `--host`

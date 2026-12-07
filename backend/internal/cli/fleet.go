@@ -125,10 +125,12 @@ func (c *commandContext) selectRemoteHost(cmd *cobra.Command, flagValue string) 
 	return nil
 }
 
-// forkAgentTokenCaller reports an AO_TOKEN caller outside an agent session
-// (inside one, the session is the caller and AO_TOKEN is never used).
+// forkAgentTokenCaller reports a caller that authenticates with AO_TOKEN: one
+// outside an agent session, as client.go's callerSession resolves it (a
+// session's user terminal tab is not the session, so AO_TOKEN is presented
+// there). Inside a session the session is the caller and AO_TOKEN is unused.
 func forkAgentTokenCaller() bool {
-	return os.Getenv(agentTokenEnv) != "" && strings.TrimSpace(os.Getenv("AO_SESSION_ID")) == ""
+	return os.Getenv(agentTokenEnv) != "" && callerSession() == ""
 }
 
 type fleetUsageHost struct {
