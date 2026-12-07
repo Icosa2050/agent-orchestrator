@@ -2,10 +2,10 @@ package report
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 // Router decides, per claimed batch, whether reports go somewhere other
@@ -53,7 +53,7 @@ func (c *Coordinator) deliverRouted(ctx context.Context, projectID domain.Projec
 		return c.release(ctx, batch, err)
 	}
 	if !ok {
-		return c.release(ctx, batch, fmt.Errorf("project %s has no active orchestrator", projectID))
+		return c.release(ctx, batch, errors.Errorf("project %s has no active orchestrator", projectID))
 	}
 	return c.deliverClaimed(ctx, target, batch)
 }

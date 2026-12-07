@@ -30,7 +30,7 @@ func forkRefuseAccountCommand(cmd *cobra.Command) *cobra.Command {
 	cmd.Run = nil
 	cmd.RunE = func(*cobra.Command, []string) error {
 		return exitError{code: exitRefused, err: errors.New(
-			"Orchestrator Cloud sign-in is not available in this local build; " +
+			"sign-in to Orchestrator Cloud is not available in this local build; " +
 				"use `ao remote add` and --host <name> for your own hosts")}
 	}
 	return cmd
@@ -81,7 +81,7 @@ func forkRefuseCloudTree(cmd *cobra.Command) *cobra.Command {
 	walk = func(c *cobra.Command) {
 		c.Run = nil
 		c.RunE = func(*cobra.Command, []string) error {
-			return exitError{code: exitRefused, err: errors.New("Orchestrator Cloud is unavailable in this local build; keep the work on this computer")}
+			return exitError{code: exitRefused, err: errors.New("this local build has no Orchestrator Cloud; keep the work on this computer")}
 		}
 		for _, child := range c.Commands() {
 			walk(child)

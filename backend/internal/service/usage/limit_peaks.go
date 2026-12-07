@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 )
 
@@ -39,7 +40,7 @@ type peakTrackKey struct {
 // ever read included, so a subscription no longer signed in still shows.
 func (r *LimitPeaksReader) Peaks(ctx context.Context, weeks int) (domain.UsageLimitPeaks, error) {
 	if r == nil || r.store == nil {
-		return domain.UsageLimitPeaks{}, fmt.Errorf("limit period store is unavailable")
+		return domain.UsageLimitPeaks{}, errors.Errorf("limit period store is unavailable")
 	}
 	if weeks < 1 || weeks > MaxLimitPeakWeeks {
 		return domain.UsageLimitPeaks{}, apierr.Invalid("INVALID_USAGE_WINDOW", fmt.Sprintf("weeks must be between 1 and %d", MaxLimitPeakWeeks), nil)
