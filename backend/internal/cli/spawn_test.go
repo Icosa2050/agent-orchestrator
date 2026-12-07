@@ -154,20 +154,6 @@ func TestProjectAddResolvesRelativePathFromCallerDirectory(t *testing.T) {
 	}
 }
 
-func TestProjectAddWithHostSendsPathUnchanged(t *testing.T) {
-	var calls []hostCall
-	remote := remoteDaemon(t, "tok", &calls)
-	f := &linkFixture{}
-	f.start(t)
-	f.signIn(t, accountHost{HostID: "h_b", Label: "box", URL: remote.URL, Token: "tok"})
-	clearCallerEnv(t)
-	_, _ = f.exec(t, "project", "add", "--path", "sub", "--host", "box")
-	var body addProjectRequest
-	if len(calls) != 1 || json.Unmarshal([]byte(calls[0].body), &body) != nil || body.Path != "sub" {
-		t.Fatalf("calls = %+v, want one POST with path %q", calls, "sub")
-	}
-}
-
 // A repository with no remote and no resolvable default branch is still
 // registered, with a warning naming the command that sets one. --default-branch
 // sets it up front.

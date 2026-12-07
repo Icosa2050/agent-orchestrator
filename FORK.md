@@ -24,7 +24,7 @@ are no blind syncs.
 | Manual remote-host pairing and connection **without an AO Cloud account** (fork #14). The `remotes:list/add/update/remove/connect/disconnect` IPC handlers must not call `requireAccount` or need an account id. Only `remotes:syncAccountHosts` and `remotes:linkAccountHost` require one. Manual pairing codes exchange directly with the host for an encrypted per-device token, which survives desktop restart. | `frontend/src/main/remotes-main.ts`, `remotes-ipc.ts`, `remotes-store.ts`, `frontend/src/renderer/components/settings/RemoteHostsSettings.tsx`, `components/RemoteHostsSection.tsx`, `hooks/useRemoteHosts.ts`, `lib/account-remote-hosts.ts`, `routes/_shell.tsx`, `docs/self-hosted-remote.md` | `remotes-main.test.ts`, `remotes-ipc.test.ts`, `remotes-store.test.ts`, `RemoteHostsSettings.test.tsx`, `RemoteHostsSection.test.tsx`, `useRemoteHosts.test.tsx`, `useRemoteHosts.self.test.tsx` |
 | Local credentials stay local. `~/.ao/remotes.json` entries without `accountUserId` are manual pairings: they are never uploaded, never issued account tokens and never pruned by cloud import. | `frontend/src/main/remotes-main.ts`, `remotes-store.ts` | as above |
 | Desktop remote proxy, including the HTTP/2 destroyed-session fix (fork #17). | `frontend/src/main/remote-proxy.ts` | `remote-proxy.test.ts` |
-| LAN listener: `ao remote-host enable/disable/status`, port 3011, LAN-only mode without a public tunnel. | `backend/internal/httpd/lan_listener.go`, `backend/internal/httpd/controllers/mobile*.go`, `backend/internal/cli/remote_host.go`, `backend/internal/daemon/remote_host_directory.go`, `backend/internal/mobilebridge/` (`DefaultPort = 3011`) | `go test` on `./internal/httpd` (`TestLAN*`, `TestMobileLAN*`; in `lan_*_test.go`, `auth_test.go`, `mobile_connect_telemetry_test.go`), `./internal/httpd/controllers` (`TestLANOnly*`, `TestTunnelOnly*`, `TestMobileStatus*`), `./internal/cli` (`TestRemoteHost*`), `./internal/daemon` (`TestPublishRemoteHost*`), `./internal/mobilebridge` |
+| LAN listener: `ao remote on/off/status` (alias `ao remote-host enable/disable/status`), port 3011, LAN-only mode without a public tunnel or account. | `backend/internal/httpd/lan_listener.go`, `backend/internal/httpd/controllers/mobile*.go`, `backend/internal/cli/remote.go` (upstream, with fleet seams), `backend/internal/cli/fork_remote.go`, `backend/internal/cli/fork_account_cli.go`, `backend/internal/daemon/remote_host_directory.go`, `backend/internal/mobilebridge/` (`DefaultPort = 3011`) | `go test` on `./internal/httpd` (`TestLAN*`, `TestMobileLAN*`; in `lan_*_test.go`, `auth_test.go`, `mobile_connect_telemetry_test.go`), `./internal/httpd/controllers` (`TestLANOnly*`, `TestTunnelOnly*`, `TestMobileStatus*`), `./internal/cli` (`TestRemoteHost*`, `TestFork(Remote|Login|Host|DryRun)*`), `./internal/daemon` (`TestPublishRemoteHost*`), `./internal/mobilebridge` |
 | Sign-in-free use, plus ssh and CLI control of a host: the daemon and `ao` CLI work with no account. | whole app; watch new `requireAccount`/`requireSignIn` gates | guard: gating sections |
 | Telemetry defaults OFF on fresh and upgraded installs. Usage analytics requires the explicit `telemetry_opt_in` marker; error reporting requires a version-3 policy written by a user choice. Missing, unsafe or unreadable consent fails closed. The `telemetry_opt_out` marker always wins. Tests include fresh packaged startup with no PostHog import, no renderer fetch and no Electron error transport, and daemon zero-request regressions. | `frontend/src/shared/telemetry-consent.ts`, `telemetry-policy.ts`, `frontend/src/main/telemetry-policy-file.ts`, `backend/internal/adapters/telemetry/consent.go`, `policyauthority/reader.go` | `fork-telemetry-defaults.test.ts`, policy/controller tests, `TestFork*`, policy-authority tests |
 | Telemetry opt-out: the `telemetry_opt_out` marker file next to the install id must keep stopping export: daemon and renderer PostHog, usage/session telemetry, and daemon and Electron Sentry, whatever `telemetry_policy.json` says. | `backend/internal/adapters/telemetry/optout.go`, `identity.go`, `backend/internal/daemon/fork_sentry_optout.go`, `frontend/src/main/telemetry-identity.ts`, `frontend/src/main/sentry-main.ts` | `TestOptOut*` in `./internal/adapters/telemetry` and `./internal/daemon`, `telemetry-identity.test.ts`, `sentry-main.test.ts` |
@@ -570,3 +570,68 @@ Pass 1 merges upstream `20e0dbc615` (#9639); pass 2 brings the rest.
   `ao.db` before upgrading. `TestOpenRefuses*` in the protected list.
 - `upstream-guard.sh` gained the "Upstream-domain literals" and "New credential
   kinds / LAN dispatch" sections and counts `Fork: auth seam` markers.
+
+## Sync 2026-12-07 pass 2 additions
+
+Pass 2 merges upstream `5ffde1ef73` (#10341).
+
+- **Agent tokens are loopback-only (M1, upstream #8921).** The daemon never
+  calls `lan.UseAgentTokens`; `authMiddleware` refuses any `aot_` bearer on
+  the LAN listener even if a later sync wires the registry back in
+  (`AGENT_TOKEN_LOOPBACK_ONLY`, or `DEVICE_CREDENTIAL_REQUIRED` on
+  device-grade routes). Device-grade routes (`requiresDeviceCredential`:
+  agent accounts, usage, loopback tunnel, `/hooks`, remote computer use and
+  now `/api/v1/webhook`, upstream #9855) use an allow-list
+  (`forkDeviceGradeCredential`): only `device` and `account` credentials pass,
+  so a credential kind upstream adds later fails closed. Loopback keeps
+  upstream's grant-checked agent tokens. Upstream's
+  `TestRemoteListenerAcceptsAnAgentTokenAndKeepsItGated` is rewritten to the
+  fork rule. `TestForkAgentTokenRefusedOnLANListener`,
+  `TestForkDeviceCredentialKindAllowlist`,
+  `TestForkAgentTokenWorksOnLoopbackWithinGrant`,
+  `TestForkWebhookRequiresDeviceCredential`.
+- **CLI host model (M4/M5, upstream #9384/#9846/#9666).** Upstream's
+  `ao remote` tree (`remote.go`) is kept with fleet seams; the fork's saved
+  remotes (`ao remote add/ls/rm`) live in `fork_remote.go` and the account
+  refusals in `fork_account_cli.go`. Root `--host`/`$AO_HOST` and `--fleet`
+  still read saved remotes (`fleet.go`); upstream's per-command `--host`
+  (account machines) is not registered and its Cloud/account transports stay
+  inert. `ao remote on` opens the LAN listener without an account (`--lan`
+  adds the managed tunnel); `ao remote link`, `ao login` and `ao hosts`
+  refuse; `ao logout` stays. `--host cloud` / `AO_HOST=cloud` refuse and
+  `cloud` is a reserved remote name. #9846's refusal of `--host` with
+  `AO_TOKEN` applies only outside a session (`AO_SESSION_ID` empty):
+  Orchestrator never injects `AO_TOKEN` into its sessions (tokens are minted
+  only by `ao token create`), and in-session dispatch helpers such as
+  `ao usage limits --host <name>` keep working. `--dry-run` with `--host`
+  is a usage error. Upstream's account/Cloud CLI tests (`login_test.go`,
+  `cloud*_test.go`, `TestProjectAddWithHostSendsPathUnchanged`) are removed.
+  `TestRemoteHost*`, `TestForkRemote*`, `TestForkLoginAndHostsRefuse`,
+  `TestForkHost*`, `TestForkDryRunRefusedWithHost`.
+- **Local session links and one OS scheme (M6/M7).** Session `url` fields are
+  `icosa-orchestrator://sessions/{project}/{id}[?host=]`
+  (`controllers/fork_session_link.go`), never a hosted page. Only the fork
+  scheme is registered (`forge.config.ts`, `session-deep-link.ts`:
+  `Fork: scheme seam`). `TestForkSessionLinkURLIsLocal`.
+- **No Orchestrator Cloud in prompts (M8, G7).** The orchestrator prompt has no
+  "Orchestrator Cloud" section (`prompt.go`, `cloud: false`), `ao cloud`
+  refuses, and the first-run onboarding guide (#9724) is rewritten line by
+  line (`fork_onboarding_prompt.go`): no pricing, Cloud, Sign in highlight or
+  hosted docs links; phone pairing needs no account; analytics off by
+  default. `TestForkPromptHasNoCloudSection`, `TestForkOnboardingPromptIsLocal`.
+- **Local build telemetry (G1).** `build-icosa-local.sh` unsets the release
+  PostHog key/host, official-build flag and Sentry DSNs before packaging.
+  `build-icosa-local.node-test.mjs` ("release telemetry env never reaches
+  packaging").
+- **Use Tailscale (G4, upstream #8993)** stays off unless the user turns it on.
+  `TestForkUseTailscaleOffByDefault`.
+- **First-launch CLI link (G6, upstream #9023)**: `shared/cli-link.test.ts` is
+  in the protected list.
+- **Usage page.** The fork's fleet Limits view stays; upstream's Cloud usage
+  scope (#9438) and upgrade nudge are not merged into `UsageView.tsx`.
+- **Access log.** Upstream logs fast successful reads at trace; the fork's
+  quiet-poll list now applies only below `routineRequestMaxDuration`, so a slow
+  poll logs at info as upstream intends.
+- Guard: `upstream-guard.sh` protects `httpd/auth.go`, the CLI
+  login/hosts/cloud files, `prompt.go`, the onboarding guide, the session link
+  in `controllers/sessions.go` and `forge.config.ts`.

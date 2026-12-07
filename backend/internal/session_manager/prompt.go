@@ -288,7 +288,7 @@ func projectOrchestratorScope(project promptProject) orchestratorScope {
 		firstStep:  `1. Inspect current state with ` + "`" + `ao status` + "`" + `.`,
 		links:      true,
 		reports:    true,
-		cloud:      true,
+		cloud:      false, // Fork: fleet seam (FORK.md): no Orchestrator Cloud section in agent prompts (M8)
 		projectID:  project.ID,
 		mergeRules: "project rules",
 		tail:       projectContextSection(project),

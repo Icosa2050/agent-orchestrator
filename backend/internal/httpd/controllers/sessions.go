@@ -3429,11 +3429,7 @@ func sessionLinkURL(hostID string, projectID domain.ProjectID, id domain.Session
 	if project == "" {
 		project = "__standalone__"
 	}
-	link := "https://orchestrator.inc/open/session/" + url.PathEscape(project) + "/" + url.PathEscape(string(id))
-	if hostID != "" {
-		link += "?host=" + url.QueryEscape(hostID)
-	}
-	return link
+	return forkSessionLinkURL(hostID, project, string(id)) // Fork: fleet seam (FORK.md): local session links (M6)
 }
 
 func sessionView(r *http.Request, hostID string, s domain.Session) SessionView {

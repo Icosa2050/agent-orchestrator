@@ -15,7 +15,9 @@ import (
 //   - `ao remote on` opens the LAN listener and never signs in or links an
 //     account; `--lan` adds the managed tunnel explicitly;
 //   - `ao remote-host link`, `ao login` and `ao hosts` refuse before any request;
-//   - `ao logout` stays: it only deletes a sign-in an older build saved.
+//   - `ao logout` stays: it only deletes a sign-in an older build saved;
+//   - `ao cloud advise|suggest` (upstream #9666) refuse: the fork's agent
+//     prompts carry no Orchestrator Cloud section (M8).
 
 var errForkNoAccountLink = exitError{code: exitRefused, err: errors.New(
 	"linking this machine to an Orchestrator account is not available in this local build; " +
@@ -70,4 +72,22 @@ func forkRemoteHelp(root, on *cobra.Command) {
 			flag.Hidden = true
 		}
 	}
+}
+
+// forkRefuseCloudTree hides `ao cloud` and makes it and every subcommand
+// refuse before any request (upstream #9666 Cloud adoption; FORK.md M8).
+func forkRefuseCloudTree(cmd *cobra.Command) *cobra.Command {
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		c.Run = nil
+		c.RunE = func(*cobra.Command, []string) error {
+			return exitError{code: exitRefused, err: errors.New("Orchestrator Cloud is unavailable in this local build; keep the work on this computer")}
+		}
+		for _, child := range c.Commands() {
+			walk(child)
+		}
+	}
+	walk(cmd)
+	cmd.Hidden = true
+	return cmd
 }

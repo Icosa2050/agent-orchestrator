@@ -89,7 +89,7 @@ func requestLoggerWithCapture(log *slog.Logger, sink ports.EventSink, captureHTT
 					// on demand (AO_LOG_LEVEL=trace).
 					log.Log(r.Context(), LevelTrace, "http request", attrs...)
 				} else {
-					log.Log(context.Background(), forkRequestLogLevel(r, ww.Status()), "http request", attrs...) // Fork: disk seam (FORK.md)
+					log.Log(context.Background(), forkRequestLogLevel(r, ww.Status(), time.Since(start)), "http request", attrs...) // Fork: disk seam (FORK.md)
 				}
 				if status := ww.Status(); status >= http.StatusBadRequest && status < http.StatusInternalServerError {
 					captureFaultCode(r, status, captured, captureHTTPError)

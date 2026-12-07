@@ -172,6 +172,27 @@ test('unavailable notary profile still fails before npm, with the version stampe
  assert.equal(JSON.parse(await readFile(path.join(root, 'frontend/package-lock.json'), 'utf8')).packages[''].version, '0.14.8-icosa.3');
 });
 
+// Fork (FORK.md, G1): release telemetry settings from the calling shell never
+// reach packaging, so the local build carries no PostHog key, Sentry DSN or
+// official-build flag.
+const RELEASE_TELEMETRY_ENV = ['AO_RELEASE_POSTHOG_KEY', 'VITE_AO_OFFICIAL_BUILD', 'VITE_AO_POSTHOG_KEY', 'VITE_AO_POSTHOG_HOST', 'AO_TELEMETRY_POSTHOG_KEY', 'AO_TELEMETRY_POSTHOG_HOST', 'AO_TELEMETRY_REMOTE', 'AO_SENTRY_DSN', 'AO_ELECTRON_SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'AO_PUBLISHED_BUILD'];
+test('release telemetry env never reaches packaging', async t => {
+ const { root, env, source, script } = await scratch(t, 'icosa-telemetry-env-');
+ await mkdir(path.join(root, 'bin'));
+ await mkdir(path.join(root, 'packages/product-ui'), { recursive: true });
+ await writeFile(script, source);
+ const dump = path.join(root, 'packaging-env');
+ for (const [name, body] of Object.entries({uname:'echo arm64',git:'exit 0',xcrun:'exit 0',nice:`env > "${dump}"; exit 99`})) {
+  await writeFile(path.join(root, 'bin', name), `#!/bin/sh\n${body}\n`, {mode:0o755});
+ }
+ const leaked = Object.fromEntries(RELEASE_TELEMETRY_ENV.map(name => [name, name === 'VITE_AO_OFFICIAL_BUILD' ? 'true' : `leak-${name}`]));
+ const result = spawnSync('/bin/bash', [script], {encoding:'utf8',env:env({...leaked,ICOSA_VERSION:'',PATH:`${root}/bin:${process.env.PATH}`})});
+ assert.equal(result.status, 99, result.stderr);
+ const seen = await readFile(dump, 'utf8');
+ for (const name of RELEASE_TELEMETRY_ENV) assert.doesNotMatch(seen, new RegExp(`^${name}=`, 'm'), `${name} reached packaging`);
+ assert.match(seen, /^AO_RELEASE_REPO=Icosa2050\/agent-orchestrator$/m);
+});
+
 for (const scenario of ['existing destination', 'uncreatable parent', 'copy succeeds']) {
  test(`publication tail handles ${scenario}`, async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'icosa-publish-'));

@@ -379,6 +379,9 @@ type connectSink struct{ events int }
 func (s *connectSink) Emit(context.Context, ports.TelemetryEvent) { s.events++ }
 func (s *connectSink) Close(context.Context) error                { return nil }
 
+// Fork: auth seam (FORK.md, sync 2026-12-07 pass 2, M1). Upstream accepts an
+// agent token over the remote listener; the fork refuses it there on every
+// route, even when the registry is wired in, and keeps the rest of this test.
 func TestRemoteListenerAcceptsAnAgentTokenAndKeepsItGated(t *testing.T) {
 	registry, err := access.LoadRegistry(access.TokensPath(t.TempDir()))
 	if err != nil {
@@ -402,11 +405,11 @@ func TestRemoteListenerAcceptsAnAgentTokenAndKeepsItGated(t *testing.T) {
 		lan.dispatch().ServeHTTP(w, req)
 		return w
 	}
-	if w := call(http.MethodGet, "/api/v1/access/whoami", secret); w.Code != 200 || !strings.Contains(w.Body.String(), `"kind":"token"`) {
-		t.Errorf("whoami over the remote listener: %d %s", w.Code, w.Body)
+	if w := call(http.MethodGet, "/api/v1/access/whoami", secret); w.Code != 401 || !strings.Contains(w.Body.String(), "AGENT_TOKEN_LOOPBACK_ONLY") {
+		t.Errorf("whoami over the remote listener: %d %s, want 401 AGENT_TOKEN_LOOPBACK_ONLY", w.Code, w.Body)
 	}
-	if w := call(http.MethodGet, "/api/v1/sessions/x/workspace/file?path=.env", secret); w.Code != 403 {
-		t.Errorf("a token off the catalog over the remote listener: status %d, want 403", w.Code)
+	if w := call(http.MethodGet, "/api/v1/sessions/x/workspace/file?path=.env", secret); w.Code != 401 {
+		t.Errorf("a token off the catalog over the remote listener: status %d, want 401", w.Code)
 	}
 	if connects.events != 0 {
 		t.Errorf("an agent token was reported as a connected device %d time(s)", connects.events)
@@ -432,14 +435,14 @@ func TestRemoteListenerAcceptsAnAgentTokenAndKeepsItGated(t *testing.T) {
 	if w := guess("wrong-password"); !strings.Contains(w.Body.String(), "LOCKED_OUT") {
 		t.Errorf("a valid agent token must not clear the count of failed attempts from its address, or its holder can guess the pairing password without limit: %d %s", w.Code, w.Body)
 	}
-	if w := call(http.MethodGet, loopbackTunnelPath+"?port=1", secret); w.Code != 403 || !strings.Contains(w.Body.String(), "GRANT_REFUSED") {
-		t.Errorf("an agent token on the loopback tunnel: %d %s, want 403 GRANT_REFUSED", w.Code, w.Body)
+	if w := call(http.MethodGet, loopbackTunnelPath+"?port=1", secret); w.Code != 401 || !strings.Contains(w.Body.String(), "DEVICE_CREDENTIAL_REQUIRED") {
+		t.Errorf("an agent token on the loopback tunnel: %d %s, want 401 DEVICE_CREDENTIAL_REQUIRED", w.Code, w.Body)
 	}
 	if _, _, err := registry.Revoke("remote-bot"); err != nil {
 		t.Fatal(err)
 	}
 	for range 6 {
-		if w := call(http.MethodGet, "/api/v1/access/whoami", secret); w.Code != 401 || !strings.Contains(w.Body.String(), "AGENT_TOKEN_INVALID") {
+		if w := call(http.MethodGet, "/api/v1/access/whoami", secret); w.Code != 401 || !strings.Contains(w.Body.String(), "AGENT_TOKEN_LOOPBACK_ONLY") {
 			t.Fatalf("a revoked token over the remote listener: %d %s", w.Code, w.Body)
 		}
 	}

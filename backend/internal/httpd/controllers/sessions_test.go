@@ -1328,9 +1328,9 @@ func TestSessionsAPI_URLOpensTheSessionOnThisMachine(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	for _, tc := range []struct{ method, path, body, want string }{
-		{"GET", "/api/v1/sessions/ao-1", "", "https://orchestrator.inc/open/session/ao/ao-1?host=h_1"},
-		{"GET", "/api/v1/sessions/solo%201", "", "https://orchestrator.inc/open/session/__standalone__/solo%201?host=h_1"},
-		{"POST", "/api/v1/sessions/ao-1/send", `{"message":"go"}`, "https://orchestrator.inc/open/session/ao/ao-1?host=h_1"},
+		{"GET", "/api/v1/sessions/ao-1", "", "icosa-orchestrator://sessions/ao/ao-1?host=h_1"},
+		{"GET", "/api/v1/sessions/solo%201", "", "icosa-orchestrator://sessions/__standalone__/solo%201?host=h_1"},
+		{"POST", "/api/v1/sessions/ao-1/send", `{"message":"go"}`, "icosa-orchestrator://sessions/ao/ao-1?host=h_1"},
 	} {
 		body, status, _ := doRequest(t, srv, tc.method, tc.path, tc.body)
 		var got struct {

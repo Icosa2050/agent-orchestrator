@@ -15,5 +15,6 @@ import (
 var onboardingGuide string
 
 func onboardingSystemPrompt() string {
-	return strings.TrimSpace(onboardingGuide)
+	guide, _ := forkLocalOnboardingGuide(onboardingGuide) // Fork: fleet seam (FORK.md): local onboarding (G7)
+	return strings.TrimSpace(guide)
 }

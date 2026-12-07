@@ -364,7 +364,7 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	root.AddCommand(newPreviewCommand(ctx))
 	root.AddCommand(newAppCommand(ctx))
 	root.AddCommand(newPaneCommand(ctx))
-	root.AddCommand(newCloudCommand(ctx))
+	root.AddCommand(forkRefuseCloudTree(newCloudCommand(ctx))) // Fork: fleet seam (FORK.md): no Cloud adoption (M8)
 	root.AddCommand(newRenderCommand(ctx))
 	root.AddCommand(newMediaCommand(ctx))
 	root.AddCommand(newMCPCommand(ctx))

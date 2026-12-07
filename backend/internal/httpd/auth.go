@@ -366,7 +366,9 @@ func requiresDeviceCredential(path string) bool {
 	// Fork: auth seam (FORK.md). Inbound automation hooks (upstream #9169)
 	// start agent runs, and remote computer use (upstream #8810) drives this
 	// computer's screen: never with the shared pairing password.
-	for _, prefix := range []string{"/api/v1/agents/accounts", "/api/v1/usage", loopbackTunnelPath, "/hooks", "/api/v1/remote-computer-use"} {
+	// Fork: auth seam (FORK.md). The outbound event webhook (upstream #9855)
+	// sends events to any HTTPS host it names: not with the shared password.
+	for _, prefix := range []string{"/api/v1/agents/accounts", "/api/v1/usage", loopbackTunnelPath, "/hooks", "/api/v1/remote-computer-use", "/api/v1/webhook"} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			return true
 		}

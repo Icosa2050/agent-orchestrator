@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Fork: disk seam (FORK.md). Keeps the desktop app from wearing out the SSD.
@@ -70,9 +71,11 @@ var forkQuietPollPaths = map[string]bool{
 // forkLevelTrace sits below slog.LevelDebug.
 const forkLevelTrace = slog.LevelDebug - 4
 
-// forkRequestLogLevel is the access-log level for one finished request.
-func forkRequestLogLevel(r *http.Request, status int) slog.Level {
-	if r.Method == http.MethodGet && status < http.StatusBadRequest && forkQuietPollPaths[r.URL.Path] {
+// forkRequestLogLevel is the access-log level for one finished request. A slow
+// poll is worth a line, as upstream's routineRequest has it (sync 2026-12-07
+// pass 2), so the quiet list only covers polls under routineRequestMaxDuration.
+func forkRequestLogLevel(r *http.Request, status int, took time.Duration) slog.Level {
+	if r.Method == http.MethodGet && status < http.StatusBadRequest && took < routineRequestMaxDuration && forkQuietPollPaths[r.URL.Path] {
 		return forkLevelTrace
 	}
 	return slog.LevelInfo

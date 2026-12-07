@@ -78,6 +78,14 @@ scripts/fork/
 .github/workflows/fork-guard.yml
 .github/workflows/public-boundary.yml
 .github/workflows/ci.yml
+backend/internal/httpd/auth.go
+backend/internal/cli/login
+backend/internal/cli/hosts
+backend/internal/cli/cloud
+backend/internal/session_manager/prompt.go
+backend/internal/session_manager/onboarding_
+backend/internal/httpd/controllers/sessions.go
+frontend/forge.config.ts
 '
 
 # Files carrying fork-only fixes; an upstream change there can drop the fix

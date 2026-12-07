@@ -82,7 +82,7 @@ func newRemoteCommand(ctx *commandContext) *cobra.Command {
 	}
 	root.AddCommand(on, off, newRemotePairCommand(ctx), newRemoteDevicesCommand(ctx))
 	root.AddCommand(forkRemoteStoreCommands(ctx)...) // Fork: fleet seam (FORK.md)
-	forkRemoteHelp(root, on)                          // Fork: fleet seam (FORK.md)
+	forkRemoteHelp(root, on)                         // Fork: fleet seam (FORK.md)
 	return root
 }
 

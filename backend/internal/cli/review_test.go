@@ -899,7 +899,8 @@ func TestCodexReviewPostGitHubChecksRunBeforeProviderCall(t *testing.T) {
 				t.Setenv("AO_PORT", "")
 				t.Setenv("AO_DATA_DIR", "")
 				t.Setenv("AO_RUN_FILE", "")
-				daemonCfg.runFile = filepath.Join(home, ".ao", "running.json")
+				// Fork: the local build's default run file is ~/.ao/dev/running.json.
+				daemonCfg.runFile = filepath.Join(home, ".ao", "dev", "running.json")
 			}
 			srv, capture := reviewServer(t, tc.status, tc.response)
 			writeRunFileFor(t, daemonCfg, srv)
