@@ -70,7 +70,7 @@ export function classifyWindow(window: { id: string; label: string; durationMinu
 	return model ? { kind: "weekly-model", model } : { kind: "weekly", model: null };
 }
 
-const PROVIDER_ORDER: AgentAccountProvider[] = ["codex", "claude"];
+const PROVIDER_ORDER: AgentAccountProvider[] = ["codex", "claude", "agy"];
 const KIND_ORDER: FleetWindowKind[] = ["5h", "weekly", "weekly-model", "other"];
 
 type Reading = { usedPercent: number; resetsAt: string | null; readAt: string; host: FleetHostRef; fromAccounts: boolean };
