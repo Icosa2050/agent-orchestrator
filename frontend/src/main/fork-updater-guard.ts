@@ -6,6 +6,7 @@
 // and anywhere else a construction error is logged once and the app carries on
 // with an inert updater that never touches the network.
 import { EventEmitter } from "node:events";
+import { AoError } from "../../../packages/shared/telemetry/ao-error";
 
 export type UpdaterAvailability = "available" | "disabled" | "failed";
 
@@ -18,7 +19,7 @@ export interface GuardedUpdater<T extends object> {
 
 /** Same surface auto-updater.ts touches, doing nothing and fetching nothing. */
 export function createInertUpdater(): object {
-	const unavailable = () => Promise.reject(new Error("the updater is not available in this build"));
+	const unavailable = () => Promise.reject(new AoError("UPDATER_UNAVAILABLE", "the updater is not available in this build"));
 	return Object.assign(new EventEmitter(), {
 		autoDownload: false,
 		autoInstallOnAppQuit: false,
