@@ -647,6 +647,11 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   literal `/src/web` and `/repo/mer`; the CLI resolves them with
   `filepath.Abs`, which adds a drive on Windows. The expected values now come
   from `filepath.Abs` too (unchanged on Unix). Test-only.
+- **`ao serve` loser race.** Upstream's `stopLosingChild` killed a started
+  child that had already exited when the winner was seen ready before the
+  exit notice was forwarded (flaky `TestServeAcceptsConcurrentWinnerAfterChildExit`
+  on the macOS cli-e2e lane). It now waits up to 100 ms for that notice
+  (`serve.go`, `Fork: serve race fix`).
 - **Host installer test (#9355).** `scripts/install.test.sh` section 16 writes
   its fake run file to `~/.ao/dev/running.json`, the Icosa build's default run
   file (host launch profile), which the bundled `ao status` reads; upstream's
