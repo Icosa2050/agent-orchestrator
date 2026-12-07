@@ -55,7 +55,8 @@ src/main/cloud-folder-push.test.ts 84
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
 backend_tests='
 ./internal/httpd ^(TestLAN|TestMobileLAN|TestAccountTokenIssuanceReturnsThroughRealLANListener) 29
-./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials|TestForkLoopbackTunnel) 4
+./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials|TestForkLoopbackTunnel|TestForkLANHooks|TestForkRemoteComputerUse) 6
+./internal/httpd/controllers ^TestRemoteComputerUse 4
 ./internal/httpd/controllers ^(TestLANOnly|TestTunnelOnly|TestMobileStatus) 19
 ./internal/cli ^TestRemoteHost 7
 ./internal/config ^TestForkHostLaunchProfile 4
@@ -89,6 +90,8 @@ backend_tests='
 ./internal/forkretention . 10
 ./internal/storage/sqlite/store ^TestForkProviderEventRetention 4
 ./internal/daemon ^TestForkRetentionWiring 1
+./internal/storage/sqlite/store ^(TestForkLimitPeriodsAcceptAnyProvider|TestForkUpgradeKeepsLimitHistory)$ 2
+./internal/storage/sqlite ^(TestOpenRefuses|TestOpenWithSchemaPolicyAllowsANewerDatabase|TestOpenAcceptsDatabaseAtTheEmbeddedHead) 6
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }

@@ -59,7 +59,11 @@ func NewLANManager(handler http.Handler, state *authState, defaultPort int, log 
 		lock:        lock,
 	}
 	m.tunnel = auth(http.HandlerFunc(m.serveTunnel))
-	m.hooks = lanControlBlock(handler)
+	// Fork: auth seam (FORK.md). Upstream #9169 lets /hooks/{hookKey} skip auth
+	// on the LAN listener, so anyone on the tailnet who learns a key starts an
+	// agent run. The fork keeps it behind authMiddleware, where the device-
+	// credential rule refuses the shared password; loopback hooks stay open.
+	m.hooks = lanControlBlock(auth(handler))
 	m.loopback = auth(http.HandlerFunc(m.serveLoopbackTunnel))
 	return m
 }

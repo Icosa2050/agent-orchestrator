@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -532,6 +533,71 @@ func TestForkLoopbackTunnelRequiresDeviceCredentials(t *testing.T) {
 	}
 	if !requiresDeviceCredential(loopbackTunnelPath) {
 		t.Fatal("requiresDeviceCredential(loopbackTunnelPath) = false")
+	}
+}
+
+// Fork (FORK.md, auth seam): upstream #9169 served POST /hooks/{hookKey} on
+// the LAN listener without auth, so the hook key alone started an agent run.
+// The fork needs a paired device or the account token there; loopback callers
+// keep calling hooks without one.
+func TestForkLANHooksRequireCredential(t *testing.T) {
+	h := newPairingHost(t)
+	var runs atomic.Int32
+	h.router.Post("/hooks/{hookKey}", func(w http.ResponseWriter, _ *http.Request) {
+		runs.Add(1)
+		w.WriteHeader(http.StatusAccepted)
+	})
+	_, token := h.pair(h.code(), "fork desktop")
+	h.lan.SetAccountTokenHash(mobilebridge.HashPassword("account-secret"))
+	const hook = "/hooks/Abc_12-x"
+	if got, _ := h.remote(http.MethodPost, hook, "", map[string]string{"x": "y"}); got != http.StatusUnauthorized || runs.Load() != 0 {
+		t.Fatalf("no credential: got %d with %d runs, want 401 and none", got, runs.Load())
+	}
+	got, body := h.remote(http.MethodPost, hook, "secret12", map[string]string{"x": "y"})
+	if got != http.StatusUnauthorized || body["code"] != "DEVICE_CREDENTIAL_REQUIRED" || runs.Load() != 0 {
+		t.Fatalf("shared password: got %d %v with %d runs, want 401 DEVICE_CREDENTIAL_REQUIRED and none", got, body, runs.Load())
+	}
+	for name, credential := range map[string]string{"paired device": token, "account": "account-secret"} {
+		before := runs.Load()
+		if got, _ := h.remote(http.MethodPost, hook, credential, map[string]string{"x": "y"}); got != http.StatusAccepted || runs.Load() != before+1 {
+			t.Fatalf("%s: got %d, want 202 and one run", name, got)
+		}
+	}
+	before := runs.Load()
+	if got, _ := h.local(http.MethodPost, hook, map[string]string{"x": "y"}); got != http.StatusAccepted || runs.Load() != before+1 {
+		t.Fatalf("loopback hook without a credential: got %d, want 202 and one run", got)
+	}
+	for path, want := range map[string]bool{"/hooks/abc": true, "/hooks": true, "/hooksx/abc": false} {
+		if requiresDeviceCredential(path) != want {
+			t.Fatalf("requiresDeviceCredential(%q) != %v", path, want)
+		}
+	}
+}
+
+// Fork (FORK.md, auth seam): remote computer use (upstream #8810) drives this
+// computer's screen and input. Upstream's controller already wants a paired
+// device; the LAN listener refuses the shared password before it gets there.
+func TestForkRemoteComputerUseRequiresDeviceCredential(t *testing.T) {
+	h := newPairingHost(t)
+	h.router.HandleFunc("/api/v1/remote-computer-use", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	h.router.HandleFunc("/api/v1/remote-computer-use/*", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	_, token := h.pair(h.code(), "fork desktop")
+	h.lan.SetAccountTokenHash(mobilebridge.HashPassword("account-secret"))
+	for _, path := range []string{"/api/v1/remote-computer-use", "/api/v1/remote-computer-use/call", "/api/v1/remote-computer-use/status"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			got, body := h.remote(method, path, "secret12", nil)
+			if got != http.StatusUnauthorized || body["code"] != "DEVICE_CREDENTIAL_REQUIRED" {
+				t.Fatalf("%s %s shared password: got %d %v, want 401 DEVICE_CREDENTIAL_REQUIRED", method, path, got, body)
+			}
+			for name, credential := range map[string]string{"paired device": token, "account": "account-secret"} {
+				if got, _ := h.remote(method, path, credential, nil); got != http.StatusOK {
+					t.Fatalf("%s %s %s: got %d, want 200", method, path, name, got)
+				}
+			}
+			if got, _ := h.local(method, path, nil); got != http.StatusOK {
+				t.Fatalf("loopback %s %s: %d", method, path, got)
+			}
+		}
 	}
 }
 

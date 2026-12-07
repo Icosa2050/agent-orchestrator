@@ -354,7 +354,10 @@ func authenticatedLANBearer(r *http.Request) bool {
 func requiresDeviceCredential(path string) bool {
 	// Fork (FORK.md): the loopback tunnel (upstream #8789) reaches every
 	// loopback service on the host, so it needs a device credential too.
-	for _, prefix := range []string{"/api/v1/agents/accounts", "/api/v1/usage", loopbackTunnelPath} {
+	// Fork: auth seam (FORK.md). Inbound automation hooks (upstream #9169)
+	// start agent runs, and remote computer use (upstream #8810) drives this
+	// computer's screen: never with the shared pairing password.
+	for _, prefix := range []string{"/api/v1/agents/accounts", "/api/v1/usage", loopbackTunnelPath, "/hooks", "/api/v1/remote-computer-use"} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			return true
 		}
@@ -396,7 +399,7 @@ func authMiddleware(state *authState, lock *lockout, connected *mobileConnectRep
 			// Host header.
 			if authenticated && credential.Kind == requestscope.CredentialPassword && requiresDeviceCredential(r.URL.Path) {
 				envelope.WriteAPIError(w, r, http.StatusUnauthorized, "unauthorized", "DEVICE_CREDENTIAL_REQUIRED",
-					"agent accounts and usage require a paired device or account token", nil)
+					"this route requires a paired device or account token, not the shared password", nil)
 				return
 			}
 			if authenticated {

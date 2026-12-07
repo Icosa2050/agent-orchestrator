@@ -139,7 +139,9 @@ func TestLANManagerAuthGatesSharedHandler(t *testing.T) {
 	}
 }
 
-func TestLANManagerLetsOnlyHookCallsSkipAuth(t *testing.T) {
+// Fork (FORK.md, auth seam): upstream #9169 let POST /hooks/{hookKey} skip
+// auth on the LAN listener. In the fork no path skips it.
+func TestLANManagerHookCallsNeedAuth(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok")
 	})
@@ -152,7 +154,7 @@ func TestLANManagerLetsOnlyHookCallsSkipAuth(t *testing.T) {
 	}
 	defer m.Stop(context.Background())
 	for path, want := range map[string]int{
-		"/hooks/Abc_12-x":                 http.StatusOK,
+		"/hooks/Abc_12-x":                 http.StatusUnauthorized,
 		"/hooks/":                         http.StatusUnauthorized,
 		"/hooks/abc/extra":                http.StatusUnauthorized,
 		"/hooks/..%2Fapi%2Fv1%2Fsessions": http.StatusUnauthorized,
