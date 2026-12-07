@@ -391,7 +391,7 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	root.AddCommand(newBotCommand(ctx))
 	root.AddCommand(newConnectorCommand(ctx))
 	root.AddCommand(newSearchCommand(ctx))
-	root.AddCommand(newTokenCommand(ctx))
+	root.AddCommand(forkRefuseTokenHost(ctx, newTokenCommand(ctx))) // Fork: fleet seam (FORK.md): no Cloud API keys (M5)
 	root.AddCommand(newWhoamiCommand(ctx))
 	root.AddCommand(newActionsCommand(ctx))
 	root.AddCommand(newCallCommand(ctx))

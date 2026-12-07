@@ -297,6 +297,19 @@ func TestForkHostCloudRefused(t *testing.T) {
 			t.Fatalf("%v: err = %v (exit %d)", args, err, ExitCode(err))
 		}
 	}
+	// ao token's own --host (upstream Cloud API keys) refuses any value.
+	for _, args := range [][]string{
+		{"token", "create", "bot", "--host", "cloud"},
+		{"token", "ls", "--host", "cloud", "--org", "acme"},
+		{"token", "revoke", "bot", "--host", "mini"},
+	} {
+		deps := forkListenerDeps(t)
+		deps.HTTPClient = forkOffLoopbackTransport(t)
+		_, _, err := executeCLI(t, deps, args...)
+		if ExitCode(err) != exitRefused || !strings.Contains(err.Error(), "this machine only") {
+			t.Fatalf("%v: err = %v (exit %d)", args, err, ExitCode(err))
+		}
+	}
 	t.Setenv("AO_HOST", "cloud")
 	_, _, err := executeCLI(t, forkListenerDeps(t), "status")
 	if ExitCode(err) != exitRefused {

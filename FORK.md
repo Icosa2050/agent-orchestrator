@@ -599,7 +599,9 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   inert. `ao remote on` opens the LAN listener without an account (`--lan`
   adds the managed tunnel); `ao remote link`, `ao login` and `ao hosts`
   refuse; `ao logout` stays. `--host cloud` / `AO_HOST=cloud` refuse and
-  `cloud` is a reserved remote name. #9846's refusal of `--host` with
+  `cloud` is a reserved remote name. `ao token` has its own `--host`
+  (upstream Cloud API keys) that shadows the root flag; the fork refuses any
+  value there (`forkRefuseTokenHost`). #9846's refusal of `--host` with
   `AO_TOKEN` applies only outside a session (`AO_SESSION_ID` empty):
   Orchestrator never injects `AO_TOKEN` into its sessions (tokens are minted
   only by `ao token create`), and in-session dispatch helpers such as

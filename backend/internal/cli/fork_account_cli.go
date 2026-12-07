@@ -91,3 +91,28 @@ func forkRefuseCloudTree(cmd *cobra.Command) *cobra.Command {
 	cmd.Hidden = true
 	return cmd
 }
+
+// forkRefuseTokenHost keeps `ao token` on this machine. Upstream gives it its
+// own --host (shadowing the root flag) so `--host cloud` manages Orchestrator
+// Cloud API keys; the fork refuses any --host there before a request (M5) and
+// hides the Cloud-only flags. A token for another host is made on that host.
+func forkRefuseTokenHost(ctx *commandContext, cmd *cobra.Command) *cobra.Command {
+	upstream := cmd.PersistentPreRunE
+	cmd.PersistentPreRunE = func(c *cobra.Command, args []string) error {
+		if ctx.host != "" {
+			return exitError{code: exitRefused, err: errors.New(
+				"ao token makes tokens for this machine only; Orchestrator Cloud is unavailable in this local build, " +
+					"and a token for another host is made on that host")}
+		}
+		if upstream != nil {
+			return upstream(c, args)
+		}
+		return nil
+	}
+	for _, name := range []string{"host", "org"} {
+		if flag := cmd.PersistentFlags().Lookup(name); flag != nil {
+			flag.Hidden = true
+		}
+	}
+	return cmd
+}
