@@ -67,6 +67,7 @@ backend/internal/cli/remote_devices
 frontend/src/shared/cli-link
 frontend/src/main/session-deep-link
 backend/internal/daemon/remote_host_directory
+backend/internal/daemon/fork_remote_host_publisher
 backend/internal/mobilebridge/
 backend/internal/adapters/telemetry/optout
 backend/internal/adapters/telemetry/identity

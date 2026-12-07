@@ -1689,7 +1689,8 @@ func Run(buildVersion string) (retErr error) {
 	}
 	go func() {
 		defer sentryobs.RecoverBackground()
-		runRemoteHostAddressPublisher(ctx, bs, cfg.CloudControlPlaneURL, log)
+		// Fork: cloud seam (FORK.md, Codex #3). Never publish to AO Cloud.
+		forkRemoteHostAddressPublisher(ctx, bs, cfg.CloudControlPlaneURL, log)
 	}()
 
 	if usagePipeline != nil {

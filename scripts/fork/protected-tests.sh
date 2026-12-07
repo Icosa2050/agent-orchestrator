@@ -68,6 +68,7 @@ backend_tests='
 ./internal/cli ^TestForkCLIUsesHostLaunchProfileWithoutEnvironment 1
 ./internal/cli ^(TestForkTriage|TestForkPackagedIdentity|TestForkStartMissingInstallDoesNotAcquire|TestForkContainerInstallCheckMatchesMissingInstallError|TestForkLinuxAppImagePath|TestForkNonDarwinScanLocations|TestForkMarkerIdentityOnEveryPlatform|TestForkStartLocalDistributionNotice) 8
 ./internal/daemon ^TestPublishRemoteHost 1
+./internal/daemon ^TestForkRemoteHostPublisher 2
 ./internal/daemon ^(TestOptOut|TestForkDefaultPolicy) 5
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1

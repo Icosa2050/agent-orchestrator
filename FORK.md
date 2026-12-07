@@ -644,6 +644,15 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   (`AO_PUBLISHED_BUILD=1`, which `build-icosa-local.sh` unsets) with a
   published version (`-icosa.N` never matches). `fork-sentry-dsn.test.ts`
   pins the version gate for the daemon and Electron main.
+- **No Cloud host directory publish (Codex #3).** Upstream's remote-host
+  directory publisher sends the machine's remote address and account-token
+  digest to the AO Cloud control plane whenever an `AccountTokenHash` is
+  persisted (and since this sync, the Tailscale address too). `daemon.go`
+  starts `forkRemoteHostAddressPublisher` instead, which sends nothing
+  (`fork_remote_host_publisher.go`, `Fork: cloud seam`); upstream's publisher
+  and its tests are kept unwired. `TestForkRemoteHostPublisherNeverPublishes`
+  (persisted hash, LAN running, remote access on → zero requests),
+  `TestForkRemoteHostPublisherIsWiredInDaemon`.
 - **Updater never crashes main (owner, pass 2).** electron-updater builds its
   platform updater on first read of `autoUpdater`, and `MacUpdater` throws for
   a non-semver app version; read at module load that was an uncaught exception
