@@ -376,6 +376,32 @@ func TestForkHostWithAgentTokenOnlyRefusedOutsideASession(t *testing.T) {
 	}
 }
 
+// The same rule covers --fleet (PR #65 review): it reads every saved remote
+// with its device token, so an AO_TOKEN caller outside a session is refused
+// before any remote is probed; inside a session the fleet read still works.
+func TestForkHostFleetWithAgentTokenOnlyRefusedOutsideASession(t *testing.T) {
+	env := newRemoteTestEnv(t)
+	host := newFakeRemoteHost(t, "host-r")
+	env.add(t, "mini", host)
+	t.Setenv("AO_TOKEN", "aot_example")
+	t.Setenv("AO_SESSION_ID", "")
+	before := len(host.seen())
+	for _, args := range [][]string{{"session", "ls", "--fleet", "--json"}, {"usage", "limits", "--fleet"}} {
+		_, err := env.run(t, args...)
+		if ExitCode(err) != exitRefused || !strings.Contains(err.Error(), "AO_TOKEN") {
+			t.Fatalf("%v outside a session: err = %v (exit %d)", args, err, ExitCode(err))
+		}
+	}
+	if len(host.seen()) != before {
+		t.Fatalf("refused fleet read reached the host: %v", host.seen()[before:])
+	}
+	t.Setenv("AO_SESSION_ID", "nebrivo-7")
+	out, err := env.run(t, "session", "ls", "--fleet", "--json")
+	if err != nil || !strings.Contains(out, "remote-1") {
+		t.Fatalf("inside a session: %q %v", out, err)
+	}
+}
+
 func TestForkDryRunRefusedWithHost(t *testing.T) {
 	env := newRemoteTestEnv(t)
 	host := newFakeRemoteHost(t, "host-r")

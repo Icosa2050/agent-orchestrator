@@ -111,7 +111,7 @@ func (c *commandContext) selectRemoteHost(cmd *cobra.Command, flagValue string) 
 	// held to the token's grant on this machine, and a saved remote's device
 	// token would escape it. Inside a session AO_TOKEN is never used (the
 	// session is the caller), so an agent's own --host keeps working.
-	if os.Getenv(agentTokenEnv) != "" && strings.TrimSpace(os.Getenv("AO_SESSION_ID")) == "" {
+	if forkAgentTokenCaller() {
 		return exitError{code: exitRefused, err: fmt.Errorf("%s is refused while %s is set: the remote's device token would run outside the token's grant", source, agentTokenEnv)}
 	}
 	if c.dryRun {
@@ -123,6 +123,12 @@ func (c *commandContext) selectRemoteHost(cmd *cobra.Command, flagValue string) 
 	}
 	c.remote = target
 	return nil
+}
+
+// forkAgentTokenCaller reports an AO_TOKEN caller outside an agent session
+// (inside one, the session is the caller and AO_TOKEN is never used).
+func forkAgentTokenCaller() bool {
+	return os.Getenv(agentTokenEnv) != "" && strings.TrimSpace(os.Getenv("AO_SESSION_ID")) == ""
 }
 
 type fleetUsageHost struct {
@@ -181,6 +187,12 @@ func (c *commandContext) fleetHosts(ctx context.Context) ([]remoteHealth, []*com
 	remotes, err := c.loadRemotes()
 	if err != nil {
 		return nil, nil, err
+	}
+	// Fork: fleet seam (FORK.md). The #9846 rule above also covers --fleet:
+	// saved remotes are read with their device tokens, outside the grant of
+	// an AO_TOKEN caller, so a fleet read with saved remotes is refused.
+	if len(remotes) > 0 && forkAgentTokenCaller() {
+		return nil, nil, exitError{code: exitRefused, err: fmt.Errorf("--fleet is refused while %s is set: saved remotes' device tokens would run outside the token's grant", agentTokenEnv)}
 	}
 	health := []remoteHealth{{}}
 	contexts := []*commandContext{nil}

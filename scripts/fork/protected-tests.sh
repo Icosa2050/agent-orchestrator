@@ -61,7 +61,7 @@ backend_tests='
 ./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials|TestForkLoopbackTunnel|TestForkLANHooks|TestForkRemoteComputerUse|TestForkAgentToken|TestForkDeviceCredentialKind|TestForkWebhook|TestForkUseTailscale|TestRemoteListenerAcceptsAnAgentToken) 12
 ./internal/httpd/controllers ^TestRemoteComputerUse 4
 ./internal/httpd/controllers ^(TestLANOnly|TestTunnelOnly|TestMobileStatus) 19
-./internal/cli ^(TestRemoteHost|TestFork(Remote|Login|Host|DryRun)) 18
+./internal/cli ^(TestRemoteHost|TestFork(Remote|Login|Host|DryRun)) 19
 ./internal/httpd/controllers ^TestForkSessionLink 1
 ./internal/session_manager ^(TestForkPromptHasNoCloudSection|TestForkOnboardingPromptIsLocal)$ 2
 ./internal/config ^TestForkHostLaunchProfile 4
