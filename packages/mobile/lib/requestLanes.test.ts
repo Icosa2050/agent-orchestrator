@@ -131,30 +131,6 @@ describe("request lanes", () => {
 		expect(lanes.take("m", "long")).not.toBeNull();
 	});
 
-	// Fork (PR #64 review): with reads already out, a long request waits for a
-	// connection to spare, so a send still finds the one kept for it.
-	it("admits a long request after reads only while an action keeps a connection", async () => {
-		const lanes = createRequestLanes(4);
-		const reads = [lanes.take("m", "background")!, lanes.take("m", "background")!, lanes.take("m", "background")!];
-		expect(lanes.take("m", "long")).toBeNull();
-		const order: string[] = [];
-		const setup = lanes.wait("m", "long", undefined, abortError).then((release) => { order.push("setup"); return release; });
-		void lanes.wait("m", "long", undefined, abortError).then(() => order.push("second setup"));
-		const send = lanes.take("m", "action");
-		expect(send).not.toBeNull();
-		reads[0]();
-		await Promise.resolve();
-		// Three still out: a Setup now would leave no connection for an action.
-		expect(order).toEqual([]);
-		send!();
-		await Promise.resolve();
-		expect(order).toEqual(["setup"]);
-		// Two reads and a Setup out: the second Setup waits, a send still goes.
-		expect(lanes.take("m", "action")).not.toBeNull();
-		(await setup)();
-		reads.slice(1).forEach((release) => release());
-	});
-
 	// A message with images is the user's: it never waits behind Setups, but it
 	// is counted, so reads and actions beside it keep to what the stack runs.
 	it("starts an upload at once whatever long requests run, and counts it", () => {

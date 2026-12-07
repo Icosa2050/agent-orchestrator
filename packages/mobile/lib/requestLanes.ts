@@ -78,14 +78,9 @@ export function createRequestLanes(limit = LANE_LIMIT) {
 	const room = (priority: RequestPriority, lane: Lane) => priority === "action"
 		? Math.max(Math.min(2, limit), limit - lane.long)
 		: Math.max(1, limit - lane.long - 1);
-	// Fork (Icosa2050, PR #64 review): a long request also counts the reads and
-	// actions already out, so it never takes the connection an action needs.
-	// With reads out first, room() alone would let 3 reads and 2 Setups hold
-	// all of Android's 4 and a send wait behind them.
-	const longFits = (lane: Lane) => lane.long < longLimit && lane.active + lane.long < Math.max(1, limit - 1);
 	const idle = (lane: Lane) => lane.active === 0 && lane.long === 0 && lane.queue.length === 0 && lane.longQueue.length === 0;
 	const startWaiting = (key: string, lane: Lane) => {
-		while (lane.longQueue.length > 0 && longFits(lane)) lane.longQueue.shift()!.start();
+		while (lane.longQueue.length > 0 && lane.long < longLimit) lane.longQueue.shift()!.start();
 		// Actions wait ahead of every read, so the head is always the next to go.
 		while (lane.queue.length > 0 && lane.active < room(lane.queue[0].priority as RequestPriority, lane)) lane.queue.shift()!.start();
 		if (idle(lane)) lanes.delete(key);
@@ -109,7 +104,7 @@ export function createRequestLanes(limit = LANE_LIMIT) {
 		take(key: string, priority: LanePlace): (() => void) | null {
 			const lane = laneFor(key);
 			if (priority === "long") {
-				if (!longFits(lane) || lane.longQueue.length > 0) return null;
+				if (lane.long >= longLimit || lane.longQueue.length > 0) return null;
 			} else if (priority !== "upload") {
 				const ahead = priority === "action" ? lane.queue.some((other) => other.priority === "action") : lane.queue.length > 0;
 				if (lane.active >= room(priority, lane) || ahead) return null;
