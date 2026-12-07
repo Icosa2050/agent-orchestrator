@@ -635,6 +635,14 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   line (`fork_onboarding_prompt.go`): no pricing, Cloud, Sign in highlight or
   hosted docs links; phone pairing needs no account; analytics off by
   default. `TestForkPromptHasNoCloudSection`, `TestForkOnboardingPromptIsLocal`.
+- **Updater never crashes main (owner, pass 2).** electron-updater builds its
+  platform updater on first read of `autoUpdater`, and `MacUpdater` throws for
+  a non-semver app version; read at module load that was an uncaught exception
+  and a crash dialog. `main/fork-updater-guard.ts` resolves it lazily: under
+  `LOCAL_DISTRIBUTION` it is never built, otherwise a construction error is
+  logged once and an inert updater (no network) stands in, and
+  `getUpdateStatus()` reports `unsupported` (`auto-updater.ts`: `Fork: updater
+  seam`). `fork-updater-guard.test.ts` (protected).
 - **Local build telemetry (G1).** `build-icosa-local.sh` unsets the release
   PostHog key/host, official-build flag and Sentry DSNs before packaging.
   `build-icosa-local.node-test.mjs` ("release telemetry env never reaches

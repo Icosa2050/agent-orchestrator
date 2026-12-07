@@ -86,6 +86,8 @@ backend/internal/session_manager/prompt.go
 backend/internal/session_manager/onboarding_
 backend/internal/httpd/controllers/sessions.go
 frontend/forge.config.ts
+frontend/src/main/auto-updater.ts
+frontend/src/main/fork-updater-guard.ts
 '
 
 # Files carrying fork-only fixes; an upstream change there can drop the fix

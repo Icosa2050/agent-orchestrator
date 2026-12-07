@@ -2,6 +2,7 @@ import { LOCAL_DISTRIBUTION } from "../shared/fork-identity";
 import { autoUpdater as stockAutoUpdater } from "electron-updater";
 import { StableGitHubProvider } from "./stable-github-provider";
 import { MacDifferentialV2Updater } from "./mac-differential-v2-updater";
+import { guardUpdater, type UpdaterAvailability } from "./fork-updater-guard";
 import macV2TrustedKeys from "../../scripts/mac-differential-v2-trust.json";
 import macDifferentialRollout from "../../scripts/mac-differential-rollout.json";
 import { CancellationToken } from "builder-util-runtime";
@@ -52,9 +53,20 @@ import {
 
 // Current AO uses the stock full-ZIP path. A future compatible build explicitly
 // selects the v2 subclass; old clients never learn its metadata or map URLs.
-const autoUpdater = process.platform === "darwin" && macDifferentialRollout.enabled === true
-  ? new MacDifferentialV2Updater({ trustedKeys: macV2TrustedKeys })
-  : stockAutoUpdater;
+// Fork: updater seam (FORK.md, sync 2026-12-07 pass 2). Built lazily, never
+// under LOCAL_DISTRIBUTION; a construction error (non-semver version) is logged
+// and leaves an inert updater instead of crashing Electron main at load.
+const guardedAutoUpdater = guardUpdater(
+  () => process.platform === "darwin" && macDifferentialRollout.enabled === true
+    ? new MacDifferentialV2Updater({ trustedKeys: macV2TrustedKeys })
+    : stockAutoUpdater,
+  { disabled: LOCAL_DISTRIBUTION },
+);
+const autoUpdater = guardedAutoUpdater.updater;
+/** Fork: whether electron-updater could be used in this process. */
+export function updaterAvailability(): UpdaterAvailability {
+  return guardedAutoUpdater.availability();
+}
 
 if (LOCAL_DISTRIBUTION) {
   autoUpdater.autoDownload = false;
@@ -2453,6 +2465,8 @@ function wireUpdaterEvents(): void {
 
 export function getUpdateStatus(): UpdateStatus {
   if (LOCAL_DISTRIBUTION) return { state: "unsupported", message: "Updates managed locally" };
+  // Fork: updater seam. A build whose updater could not be constructed says so.
+  if (updaterAvailability() === "failed") return { state: "unsupported", message: "Updates are unavailable in this build" };
   // Derive the nudge at read time: a streak can cross the threshold without
   // any broadcast (no checking-for-update → restore no-ops), and Settings
   // seeds from this getter (#3526).

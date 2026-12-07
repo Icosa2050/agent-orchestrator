@@ -51,6 +51,7 @@ src/main/cloud-share-ipc.test.ts 20
 src/main/cloud-cp-proxy.test.ts 22
 src/main/cloud-folder-push.test.ts 84
 src/shared/cli-link.test.ts 25
+src/main/fork-updater-guard.test.ts 5
 '
 
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
