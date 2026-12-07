@@ -100,7 +100,7 @@ For code entry points:
 - Follow existing Go package boundaries. CLI code should call daemon HTTP routes through shared CLI client helpers; it should not open SQLite, spawn runtimes, or call adapters directly.
 - Keep Cobra commands in the relevant command file; when a command's tests clear the testing policy keep bar below, table-test them in the style of `backend/internal/cli/*_test.go`.
 - Mirror existing response/request DTOs in the CLI instead of importing HTTP controller packages into CLI code, unless the package already establishes that dependency.
-- Return usage errors as `usageError` so CLI misuse exits 2; runtime/daemon failures should exit 1. Four other codes exist so an agent can branch on them: 3 for an unknown catalog action (`ao call`), 4 when a grant or an agent token refuses the call, 5 when a waited session asks for an answer, and 124 when a wait times out.
+- Return usage errors as `usageError` so CLI misuse exits 2; runtime/daemon failures should exit 1. Three other codes exist so an agent can branch on them (`exitNeedsInput`, `exitTimedOut`, `exitRefused` in `cli/root.go`): 3 when a waited session asks for an answer, 4 when a wait ends while the session is still working, and 5 when a grant or an agent token refuses the call. An unknown catalog action (`ao call`) is a usage error (2).
 - Preserve API error envelopes and request IDs when surfacing daemon errors.
 - Use `context.Context` as the first argument for functions that do I/O or blocking work.
 - Do not add abstractions for one-off use cases. Add helpers only when they remove duplication across real call sites.
