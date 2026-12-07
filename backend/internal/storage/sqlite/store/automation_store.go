@@ -513,6 +513,21 @@ func (s *Store) RecordAutomationRunOutcome(ctx context.Context, id domain.Automa
 func (s *Store) CompleteAutomationRun(ctx context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	rows, err := s.qw.CompleteAutomationRun(ctx, gen.CompleteAutomationRunParams{FinishedAt: timePtrToNullTime(&now), UpdatedAt: now, ID: id})
+	if err != nil {
+		return false, fmt.Errorf("complete automation run %s: %w", id, err)
+	}
+	return rows > 0, nil
+}
+
+// CompleteSettledAutomationRun completes a running run only when its session
+// ended or its Chat work settled successfully (AutomationRunCanComplete), read
+// in the same writer transaction. Fork #6 (FORK.md): idle alone is not
+// completion for a live worker. Upstream's CompleteAutomationRun stays
+// unconditional for paths that carry their own evidence (sync 2026-12-07 pass 2).
+func (s *Store) CompleteSettledAutomationRun(ctx context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	var completed bool
 	err := s.inTx(ctx, "complete automation run", func(q *gen.Queries) error {
 		ready, err := q.AutomationRunCanComplete(ctx, id)

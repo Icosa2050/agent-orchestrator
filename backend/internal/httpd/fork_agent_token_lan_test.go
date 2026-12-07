@@ -5,8 +5,10 @@ import (
 	"go/parser"
 	"go/token"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,6 +83,15 @@ func TestForkAgentTokenRefusedOnLANListener(t *testing.T) {
 		}
 	}
 	// The daemon never wires the registry into the LAN listener (daemon.go).
+	raw, err := os.ReadFile(filepath.Join("..", "daemon", "daemon.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range strings.Split(string(raw), "\n") {
+		if code, _, _ := strings.Cut(line, "//"); strings.Contains(code, "UseAgentTokens(") {
+			t.Fatalf("daemon.go:%d wires agent tokens into the LAN listener: %s", i+1, strings.TrimSpace(line))
+		}
+	}
 	check("no registry")
 	// Even if a later sync wires it back in, the listener still refuses aot_.
 	h.lan.UseAgentTokens(registry)

@@ -48,6 +48,7 @@ type schedulerStore interface {
 	MarkAutomationRunRunning(context.Context, domain.AutomationRunID, domain.SessionID, time.Time) (bool, error)
 	RecordAutomationRunOutcome(context.Context, domain.AutomationRunID, string, time.Time) (bool, error)
 	CompleteAutomationRun(context.Context, domain.AutomationRunID, time.Time) (bool, error)
+	CompleteSettledAutomationRun(context.Context, domain.AutomationRunID, time.Time) (bool, error) // Fork #6
 	FailAutomationRun(context.Context, domain.AutomationRunID, string, time.Time) (bool, error)
 	ReleaseAutomationRun(context.Context, domain.AutomationRunID, string, time.Time) (bool, error)
 }
@@ -323,7 +324,7 @@ func (s *Service) completeAndAdoptActive(ctx context.Context, store schedulerSto
 					// Fork #6: settled Chat work completes a live worker's run; a live
 					// orchestrator is left running for the close-and-complete path
 					// below, so the project's next orchestrator can start.
-					if _, lookupErr = store.CompleteAutomationRun(ctx, run.ID, now); lookupErr != nil {
+					if _, lookupErr = store.CompleteSettledAutomationRun(ctx, run.ID, now); lookupErr != nil {
 						problems = append(problems, lookupErr)
 					}
 				}
@@ -369,7 +370,7 @@ func (s *Service) completeAndAdoptActive(ctx context.Context, store schedulerSto
 		// keeps its session. Idle alone is not completion; anything else falls
 		// through to the upstream close-and-complete path below.
 		if !session.IsTerminated && session.Kind == domain.KindWorker {
-			completed, err := store.CompleteAutomationRun(ctx, run.ID, now)
+			completed, err := store.CompleteSettledAutomationRun(ctx, run.ID, now)
 			if err != nil {
 				problems = append(problems, err)
 				continue

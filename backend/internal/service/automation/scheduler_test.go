@@ -149,7 +149,17 @@ func (f *schedulerMemoryStore) RecordAutomationRunOutcome(_ context.Context, id 
 
 func (f *schedulerMemoryStore) CompleteAutomationRun(_ context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
 	run := f.runs[id]
-	// This fake models termination; Chat evidence is covered against SQLite.
+	if run.Status != domain.AutomationRunRunning {
+		return false, nil
+	}
+	run.Status, run.FinishedAt, run.UpdatedAt = domain.AutomationRunCompleted, &now, now
+	f.runs[id] = run
+	return true, nil
+}
+
+// Fork #6: this fake models termination; Chat evidence is covered against SQLite.
+func (f *schedulerMemoryStore) CompleteSettledAutomationRun(_ context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
+	run := f.runs[id]
 	if run.Status != domain.AutomationRunRunning || run.SessionID == nil || !f.sessions[*run.SessionID].IsTerminated {
 		return false, nil
 	}
