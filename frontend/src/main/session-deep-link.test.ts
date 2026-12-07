@@ -15,19 +15,19 @@ const ok = (url: string) => ({ ok: true, url });
 const rejected = (reason: "malformed" | "unsupported") => ({ ok: false, reason });
 
 describe("classifySessionDeepLink", () => {
-	it("accepts a session route and hands it on as the ao-app:// form", () => {
-		expect(classifySessionDeepLink("ao://sessions/proj/s-1")).toEqual(ok("ao-app://sessions/proj/s-1"));
-		expect(classifySessionDeepLink("AO://Sessions/proj/s-1/")).toEqual(ok("ao-app://sessions/proj/s-1"));
+	it("accepts a session route and hands it on as the icosa-orchestrator:// form", () => {
+		expect(classifySessionDeepLink("ao://sessions/proj/s-1")).toEqual(ok("icosa-orchestrator://sessions/proj/s-1"));
+		expect(classifySessionDeepLink("AO://Sessions/proj/s-1/")).toEqual(ok("icosa-orchestrator://sessions/proj/s-1"));
 	});
 
 	it("keeps ids stable across decode and re-encode", () => {
-		expect(classifySessionDeepLink("ao://sessions/my_project/s%C3%A9")).toEqual(ok("ao-app://sessions/my_project/s%C3%A9"));
-		expect(classifySessionDeepLink("ao://sessions/a%2Dz/s%31")).toEqual(ok("ao-app://sessions/a-z/s1"));
+		expect(classifySessionDeepLink("ao://sessions/my_project/s%C3%A9")).toEqual(ok("icosa-orchestrator://sessions/my_project/s%C3%A9"));
+		expect(classifySessionDeepLink("ao://sessions/a%2Dz/s%31")).toEqual(ok("icosa-orchestrator://sessions/a-z/s1"));
 	});
 
 	it("accepts artifact routes, which the shell resolves like ao-app:// ones", () => {
 		expect(classifySessionDeepLink("ao://sessions/proj/s-1/artifacts/dir/notes%20a.md")).toEqual(
-			ok("ao-app://sessions/proj/s-1/artifacts/dir/notes%20a.md"),
+			ok("icosa-orchestrator://sessions/proj/s-1/artifacts/dir/notes%20a.md"),
 		);
 		expect(classifySessionDeepLink("ao://sessions/proj/s-1/artifacts/..")).toEqual(rejected("malformed"));
 		expect(classifySessionDeepLink("ao://sessions/proj/s-1/artifacts/a%0Ab")).toEqual(rejected("malformed"));
@@ -68,9 +68,10 @@ describe("classifySessionDeepLink", () => {
 		expect(classifySessionDeepLink("ao://sessions/proj/s-1/kill")).toEqual(rejected("malformed"));
 	});
 
-	it("produces links the existing ao-app:// handler accepts", () => {
+	// Fork: scheme seam (FORK.md): the hand-off is the fork's own session scheme.
+	it("produces links the existing icosa-orchestrator:// handler accepts", () => {
 		const verdict = classifySessionDeepLink("ao://sessions/proj/s-1");
-		expect(verdict.ok && normalizeSessionDeepLink(verdict.url)).toBe("ao-app://sessions/proj/s-1");
+		expect(verdict.ok && normalizeSessionDeepLink(verdict.url)).toBe("icosa-orchestrator://sessions/proj/s-1");
 	});
 });
 
@@ -84,9 +85,10 @@ describe("findSessionDeepLinkArg", () => {
 describe("registerSessionProtocol", () => {
 	beforeEach(() => electron.app.setAsDefaultProtocolClient.mockClear());
 
-	it("claims ao:// for a packaged app", () => {
-		expect(registerSessionProtocol(true)).toBe(true);
-		expect(electron.app.setAsDefaultProtocolClient).toHaveBeenCalledWith("ao");
+	// Fork: scheme seam (FORK.md, M7): only icosa-orchestrator:// is registered.
+	it("never claims ao://, even for a packaged app", () => {
+		expect(registerSessionProtocol(true)).toBe(false);
+		expect(electron.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
 	});
 
 	it("does not take the scheme from the installed app in an unpackaged build", () => {

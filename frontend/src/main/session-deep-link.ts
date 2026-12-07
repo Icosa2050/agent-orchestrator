@@ -46,7 +46,9 @@ export function classifySessionDeepLink(raw: string): SessionDeepLinkVerdict {
 	// Artifact file names may hold spaces; ids and control characters may not.
 	if ([target.projectId, target.sessionId].some((part) => UNSAFE_CHARACTERS.test(part)) || CONTROL_CHARACTERS.test(artifact?.path ?? "")) return { ok: false, reason: "malformed" };
 	const canonical = artifact ? artifactLink(artifact.projectId, artifact.sessionId, artifact.path) : sessionLink(target.projectId, target.sessionId);
-	return { ok: true, url: `ao-app://${canonical.slice("ao://".length)}` };
+	// Fork: scheme seam (FORK.md). The local build resolves session links on
+	// its own icosa-orchestrator:// path; ao-app:// is Cloud-only there.
+	return { ok: true, url: `icosa-orchestrator://${canonical.slice("ao://".length)}` };
 }
 
 /**

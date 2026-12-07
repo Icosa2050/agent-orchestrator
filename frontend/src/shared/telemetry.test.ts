@@ -361,6 +361,8 @@ test("buildTelemetryBootstrap carries the first app version", async () => {
 	const dir = await mkdtemp(path.join(os.tmpdir(), "ao-telemetry-"));
 	tempDirs.push(dir);
 	await writeFile(path.join(dir, "telemetry_first_version"), "0.15.2\n");
+	// Fork: analytics need explicit durable consent (telemetry-consent.ts).
+	await writeFile(path.join(dir, "telemetry_opt_in"), "1\n", { mode: 0o600 });
 	const bootstrap = await buildTelemetryBootstrap({ AO_DATA_DIR: dir }, "0.16.0", "darwin", "/home/test", true, enabledPolicy);
 	expect(bootstrap?.firstAppVersion).toBe("0.15.2");
 	expect(bootstrap?.appVersion).toBe("0.16.0");

@@ -439,15 +439,11 @@ describe("Linux package maintainer", () => {
 });
 
 describe("packaged authentication callback registration", () => {
-	it("declares ao-app and ao in the macOS bundle and Linux package metadata", () => {
+	it("declares ao-app in the macOS bundle and Linux package metadata", () => {
 		expect(config.packagerConfig?.protocols).toEqual([
 			{
 				name: "Icosa Orchestrator authentication callback",
 				schemes: ["icosa-orchestrator"],
-			},
-			{
-				name: "Orchestrator session link",
-				schemes: ["ao"],
 			},
 		]);
 
