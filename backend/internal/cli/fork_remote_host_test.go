@@ -389,3 +389,22 @@ func TestForkDryRunRefusedWithHost(t *testing.T) {
 		t.Fatalf("refused call reached the host: %v", host.seen()[before:])
 	}
 }
+
+// An explicit empty --host (an unset shell variable) is a usage error, never
+// a silent local run.
+func TestForkHostEmptyValueRefused(t *testing.T) {
+	d := newForkListenerDaemon(t)
+	for _, args := range [][]string{
+		{"--host", "", "session", "ls"},
+		{"--host", "  ", "status"},
+		{"session", "kill", "s1", "--host="},
+	} {
+		_, _, err := executeCLI(t, forkListenerDeps(t), args...)
+		if ExitCode(err) != 2 || !strings.Contains(err.Error(), "--host needs a saved remote name") {
+			t.Fatalf("%v: err = %v (exit %d)", args, err, ExitCode(err))
+		}
+	}
+	if len(d.seen()) != 0 {
+		t.Fatalf("requests = %v", d.seen())
+	}
+}

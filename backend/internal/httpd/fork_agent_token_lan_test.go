@@ -1,10 +1,12 @@
 package httpd
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +17,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/access"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/requestscope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/mobilebridge"
+	preview "github.com/aoagents/agent-orchestrator/backend/internal/preview"
 )
 
 // Fork: auth seam (FORK.md, sync 2026-12-07 pass 2, M1). Agent tokens
@@ -190,5 +193,39 @@ func TestForkWebhookRequiresDeviceCredential(t *testing.T) {
 	}
 	if got, _ := h.remote(http.MethodGet, "/api/v1/webhooks", "secret12", nil); got != http.StatusOK {
 		t.Fatalf("sibling route with shared password: %d", got)
+	}
+}
+
+// The unauthenticated identity probe never reaches a preview origin: the
+// shared router dispatches preview hosts by Host before routing, so a probe
+// with a preview Host is treated like any other request and needs a credential.
+func TestForkIdentityProbeIgnoresPreviewHost(t *testing.T) {
+	h := newPairingHost(t)
+	link, err := preview.FileURL("http://127.0.0.1:3001", "ao-1", "index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isPreviewHost(u.Host) {
+		t.Fatalf("%s is not a preview host", u.Host)
+	}
+	probe := func(host string) int {
+		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", h.port, identityProbePath), nil)
+		req.Host = host
+		resp, err := (&http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if got := probe(u.Host); got != http.StatusUnauthorized {
+		t.Fatalf("identity probe with preview Host %s: %d, want 401", u.Host, got)
+	}
+	if got := probe(fmt.Sprintf("127.0.0.1:%d", h.port)); got == http.StatusUnauthorized {
+		t.Fatalf("plain identity probe now needs a credential: %d", got)
 	}
 }

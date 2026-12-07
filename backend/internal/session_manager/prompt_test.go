@@ -145,6 +145,13 @@ func TestForkPromptHasNoCloudSection(t *testing.T) {
 		"worker":       buildSystemPromptText(systemPromptConfig{Role: sessionPromptRoleWorker, Project: promptProject{ID: "mer", Name: "Mercury"}}),
 		"bot":          botOrchestratorRole(),
 	}
+	// Sessions are told to read the installed using-ao skill; its index must not
+	// send orchestrators to `ao cloud` before starting workers either.
+	skill, err := os.ReadFile(filepath.Join("..", "skillassets", "using-ao", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts["using-ao SKILL.md"] = string(skill)
 	for name, got := range prompts {
 		for _, banned := range []string{"Orchestrator Cloud", "ao cloud", "orchestrator.inc"} {
 			if strings.Contains(got, banned) {

@@ -598,10 +598,24 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   (account machines) is not registered and its Cloud/account transports stay
   inert. `ao remote on` opens the LAN listener without an account (`--lan`
   adds the managed tunnel); `ao remote link`, `ao login` and `ao hosts`
-  refuse; `ao logout` stays. `--host cloud` / `AO_HOST=cloud` refuse and
+  refuse before any request leaves this machine (the CLI's loopback
+  invocation ping to the local daemon still runs); `ao logout` stays. `--host cloud` / `AO_HOST=cloud` refuse and
   `cloud` is a reserved remote name. `ao token` has its own `--host`
   (upstream Cloud API keys) that shadows the root flag; the fork refuses any
-  value there (`forkRefuseTokenHost`). #9846's refusal of `--host` with
+  value there (`forkRefuseTokenHost`). An explicit empty `--host` (an unset
+  shell variable) is a usage error, never a local run.
+  `TestForkHostEmptyValueRefused`.
+- **Identity probe vs preview origins.** The LAN listener's unauthenticated
+  `GET /api/v1/identity` exemption no longer applies to a preview Host
+  (`isPreviewHost`), which the shared router would serve as a session
+  artifact. `TestForkIdentityProbeIgnoresPreviewHost`.
+- **Automation run completion.** Upstream's kept-session and manual-run paths
+  complete runs after their own evidence, so `CompleteAutomationRun` is
+  upstream's unconditional write again; fork #6's Chat-evidence gate lives in
+  `CompleteSettledAutomationRun`, used where a live worker's run completes.
+- The installed `using-ao` skill index drops upstream's `ao cloud` row; the
+  rest of its command pages still describe upstream Cloud flags, which the
+  CLI refuses (`TestForkPromptHasNoCloudSection` also reads `SKILL.md`). #9846's refusal of `--host` with
   `AO_TOKEN` applies only outside a session (`AO_SESSION_ID` empty):
   Orchestrator never injects `AO_TOKEN` into its sessions (tokens are minted
   only by `ao token create`), and in-session dispatch helpers such as

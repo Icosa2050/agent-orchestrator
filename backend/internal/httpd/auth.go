@@ -379,7 +379,10 @@ func requiresDeviceCredential(path string) bool {
 func authMiddleware(state *authState, lock *lockout, connected *mobileConnectReporter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if isIdentityProbe(r) {
+			// Fork: auth seam (FORK.md). The shared router serves preview
+			// origins by Host before routing, so the unauthenticated identity
+			// probe must not carry a preview Host into it.
+			if isIdentityProbe(r) && !isPreviewHost(r.Host) {
 				next.ServeHTTP(w, r)
 				return
 			}

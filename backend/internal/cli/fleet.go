@@ -74,6 +74,11 @@ func (c *commandContext) selectRemoteHost(cmd *cobra.Command, flagValue string) 
 		name = strings.TrimSpace(os.Getenv("AO_HOST"))
 	}
 	if name == "" {
+		// Fork: fleet seam (FORK.md). An explicit but empty --host (an unset
+		// shell variable) must not fall back to this machine.
+		if fromFlag {
+			return usageError{errors.New("--host needs a saved remote name (see `ao remote ls`); omit it to use this machine")}
+		}
 		return nil
 	}
 	source := "--host"
