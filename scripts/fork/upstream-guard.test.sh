@@ -63,5 +63,29 @@ g rm -q backend/internal/httpd/router.go && g commit -qm "delete"
 run "$fork..delete" >/dev/null
 grep -A3 "### $section" "$repo.out" | grep -q 'router.go: 2 -> 0 markers' || fail "deleted seam file not reported: $(cat "$repo.out")"
 
+# Dropping a "Fork: auth seam" marker is flagged like the other seams.
+g checkout -q -b authseam "$fork"
+printf 'package httpd\n\n// Fork: auth seam (FORK.md).\nfunc gate() {}\n' >"$repo/backend/internal/httpd/auth.go"
+g add -A && g commit -qm "auth seam"
+authfork=$(g rev-parse HEAD)
+printf 'package httpd\n\nfunc gate() {}\n' >"$repo/backend/internal/httpd/auth.go"
+g commit -qam "drop auth seam"
+run "$authfork..authseam" >/dev/null
+grep -A3 "### $section" "$repo.out" | grep -q 'auth.go: 1 -> 0 markers' || fail "dropped auth seam not reported: $(cat "$repo.out")"
+
+# Upstream-domain literals and LAN dispatch / credential-kind lines are flagged;
+# the same lines in a test file are not.
+g checkout -q -b domains "$upstream"
+printf 'package httpd\n\nconst link = "https://orchestrator.inc/open/session"\nconst lanHookPath = "/hooks/"\n' >"$repo/backend/internal/httpd/links.go"
+printf 'package requestscope\n\nconst CredentialAgent CredentialKind = "agent"\n' >"$repo/backend/internal/httpd/scope.go"
+printf 'package httpd\n\nconst testLink = "https://aoagents.dev/x"\n' >"$repo/backend/internal/httpd/links_test.go"
+g add -A && g commit -qm "domains"
+code=$(run "$upstream..domains")
+[ "$code" = 2 ] || fail "domain literals: exit $code, want 2"
+grep -A4 '### Upstream-domain literals' "$repo.out" | grep -q 'links.go:3: const link' || fail "domain literal not reported: $(cat "$repo.out")"
+grep -A6 '### Upstream-domain literals' "$repo.out" | grep -q 'links_test.go' && fail "test file domain literal reported: $(cat "$repo.out")"
+grep -A5 '### New credential kinds / LAN dispatch' "$repo.out" | grep -q 'links.go:4: const lanHookPath' || fail "lanHookPath not reported: $(cat "$repo.out")"
+grep -A5 '### New credential kinds / LAN dispatch' "$repo.out" | grep -q 'scope.go:3: const CredentialAgent' || fail "credential kind not reported: $(cat "$repo.out")"
+
 rm -f "$repo.out"
 echo "upstream-guard.test: ok"
