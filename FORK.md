@@ -38,8 +38,9 @@ the fork release feed from `app-update.yml`.
 
 The Usage page (Spend and Limits, raw token counts by default) and the Cmd+K
 palette are normal features of the local-distribution build, not Developer Mode
-or nightly ones. Developer Mode keeps its default of off and still gates the
-experimental Windows tab; Teams stays off. Watch `routes/_shell.usage.tsx`,
+or nightly ones. Developer Mode keeps its default of off; upstream removed the
+experimental Windows tab (#9395, sync 2026-12-07) and the fork follows; Teams
+stays off. Watch `routes/_shell.usage.tsx`,
 the Usage rows in `Sidebar.tsx` and `lib/command-palette.ts`, and
 `lib/build-channel.ts`; `fork-local-usage.test.tsx` protects them.
 
@@ -435,6 +436,14 @@ What to check in each flagged section of the report:
   seams) when resolving the merge; the protected seam tests must pass.
 - **Account / sign-in gating:** any new gate on add, connect, list, the LAN
   listener or the CLI is a conflict (see below).
+- **Upstream-domain literals:** a link or host on orchestrator.inc,
+  aoagents.dev, trycloudflare.com, posthog.com or a Sentry ingest host in
+  source. Links an agent or user sees must point at the local app or the fork;
+  hosts must stay behind explicit opt-in.
+- **New credential kinds / LAN dispatch:** a new `CredentialKind`, agent tokens
+  on the LAN listener, or a LAN dispatch branch that skips `authMiddleware`.
+  Check the device-credential rule still refuses everything but a paired
+  device or the account token on its paths (`Fork: auth seam` markers).
 - **Outbound endpoints, DSN / API-key defaults:** a new endpoint must require explicit opt-in; an absent opt-out is not consent. Dev builds must keep empty DSNs.
 - **Telemetry opt-out / dev DSN guard changed:** the `telemetry_opt_out` marker
   must still stop export, and an opted-out install must stay opted out after
@@ -530,3 +539,34 @@ approved defaults (`~/.ao/dev/data`, `~/.ao/dev/running.json`, port 3002).
 - The disk seam's reverse-proxy exception also covers upstream's device hub
   (`/api/v1/sessions/{id}/device/hub/*`, a third `httputil.ReverseProxy`), so
   its proxied Cache-Control is not overridden (`TestForkDiskKnowsEveryAPIReverseProxy`).
+
+## Sync 2026-12-07 additions
+
+Pass 1 merges upstream `20e0dbc615` (#9639); pass 2 brings the rest.
+
+- **LAN hooks (upstream #9169).** Upstream serves `POST /hooks/{hookKey}` on
+  the LAN listener without auth, so a hook key alone starts an agent run. The
+  fork routes it through `authMiddleware` (`lan_listener.go`, `Fork: auth seam`)
+  and adds `/hooks` to the device-credential rule: a paired device or the
+  account token is needed, the shared pairing password is refused. Loopback
+  callers keep calling hooks without a credential.
+  `TestForkLANHooksRequireCredential`, `TestLANManagerHookCallsNeedAuth`.
+- **Remote computer use (upstream #8810)** is in the device-credential rule as
+  well (`/api/v1/remote-computer-use`), on top of upstream's device-only
+  controller check. `TestForkRemoteComputerUseRequiresDeviceCredential`,
+  upstream `TestRemoteComputerUse*`. The desktop's "Run computer use on"
+  (`remotes:setComputerUseTarget`) works signed out for manual hosts.
+- **Limit history accepts any provider.** Upstream #9394 records Agy limit
+  readings; fork migration `20261207095025799_fork_agent_limit_periods_any_provider`
+  relaxes the CHECK on `agent_limit_periods`/`agent_limit_days`, which
+  `RecordAgentLimitReadings` folds into in the same transaction. It is
+  timestamped after the pass-2 upstream head, so pass-1 and pass-2 builds
+  share the schema head. `TestForkLimitPeriodsAcceptAnyProvider`,
+  `TestForkUpgradeKeepsLimitHistory` (upgrades an exact fork-main ledger).
+- **Newer-schema refusal (upstream #6807).** A build refuses an `ao.db` whose
+  newest applied migration is newer than its own head. Rolling a host back
+  from this sync to an older build needs a restored `ao.db` backup or
+  `AO_ALLOW_NEWER_SCHEMA=1`. Roll the fleet forward together and back up
+  `ao.db` before upgrading. `TestOpenRefuses*` in the protected list.
+- `upstream-guard.sh` gained the "Upstream-domain literals" and "New credential
+  kinds / LAN dispatch" sections and counts `Fork: auth seam` markers.

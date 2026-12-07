@@ -61,6 +61,11 @@ backend/internal/httpd/mobile_connect
 backend/internal/httpd/auth_test.go
 backend/internal/httpd/controllers/mobile
 backend/internal/cli/remote_host
+backend/internal/cli/remote.go
+backend/internal/cli/remote_test.go
+backend/internal/cli/remote_devices
+frontend/src/shared/cli-link
+frontend/src/main/session-deep-link
 backend/internal/daemon/remote_host_directory
 backend/internal/mobilebridge/
 backend/internal/adapters/telemetry/optout
@@ -97,6 +102,12 @@ remote_code='remote|pair|listen|lan_|proxy|tunnel|mobile'
 remote_gating='requireaccount|accountuserid|requiresignin|requireauth|ensureaccount|ensuresignedin|issignedin|signedin|sign in to ao cloud|signin|requirecloud|cloudaccount|accountrequired'
 global_gating='requireaccount|requiresignin|requirecloud|ensuresignedin|accountrequired|sign in to ao cloud'
 outbound='https://|wss://'
+# Upstream-hosted services the fork must not reach by default (links, hosts,
+# ingest endpoints). Catches #9840/#9724-style links that are not https:// literals.
+upstream_domains='orchestrator[.]inc|aoagents[.]dev|trycloudflare[.]com|posthog[.]com|ingest[.][a-z.]*sentry[.]io'
+# New request credential kinds and LAN listener routing: a new kind can pass
+# the deny-list device-credential check, a new dispatch branch can skip auth.
+lan_dispatch='credentialkind = |useagenttokens|func [(]m [*]lanmanager[)] dispatch|lanhookpath'
 # Regexes below are matched by awk against lowercased text; they avoid
 # backslash escapes because awk -v would rewrite them.
 str="[\"'\`][^\"'\`]+"
@@ -218,6 +229,12 @@ scan_lines "+" "" "$global_gating" | awk -F: -v re="$remote_code" 'tolower($1) !
 scan_lines "+" "" "$outbound" |
 	flag "New outbound https:// / wss:// literals (source files)"
 
+scan_lines "+" "" "$upstream_domains" |
+	flag "Upstream-domain literals (orchestrator.inc, aoagents.dev, trycloudflare.com, posthog.com, Sentry ingest)"
+
+scan_lines "+" "" "$lan_dispatch" |
+	flag "New credential kinds / LAN dispatch (device-credential rule, LAN auth wrapping)"
+
 scan_lines "+" "" "$secrets" |
 	flag "New DSN / API-key / token defaults"
 
@@ -231,9 +248,10 @@ scan_lines "+" "" "$secrets" |
 # (and every "Fork: disk seam" line, FORK.md "Disk-write seam")
 # (and every "Fork: report seam" line, FORK.md "Sync 2026-11-29 additions")
 # (and every "Fork: retention seam" line, FORK.md "Provider event retention")
+# (and every "Fork: auth seam" line, FORK.md "Sync 2026-12-07 additions")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: (fleet|usage|report|disk|retention) seam'
+seam_marker='Fork: (fleet|usage|report|disk|retention|auth) seam'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }

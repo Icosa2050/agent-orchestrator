@@ -4,11 +4,12 @@ import path from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
-// Upstream's baseline (917) plus the fork's own bare Errors in fork-owned
-// code (host-launch-profile.ts, local-distribution-ipc.ts and the local-build
-// refusal in cloud-auth.ts), counted at the 2026-11-29 sync. Lower it when
-// those move to AoError; never raise it for new code.
-const BASELINE = 922;
+// Upstream's baseline (917) plus the fork's own 7 bare Errors in fork-owned
+// code (host-launch-profile.ts 5, local-distribution-ipc.ts 1 and the
+// local-build refusal in cloud-auth.ts 1), recounted at the 2026-12-07 sync,
+// when upstream reached its own baseline exactly. Lower it when those move to
+// AoError; never raise it for new code.
+const BASELINE = 924;
 
 /** Source files the ratchet counts: app code, not tests or their doubles. */
 function isCountedFile(file: string): boolean {

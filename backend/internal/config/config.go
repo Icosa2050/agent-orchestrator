@@ -23,6 +23,12 @@ import (
 // the CLI reads it.
 const EnvComputerUse = "AO_COMPUTER_USE"
 
+// EnvComputerUseTarget is set beside EnvComputerUse to where the session was
+// told computer use runs: "local" or the remote host ID chosen under "Run
+// computer use on". `ao mcp` sends it with each call, so a session whose
+// target changed is refused instead of acting on another computer.
+const EnvComputerUseTarget = "AO_COMPUTER_USE_TARGET"
+
 // EnvTerminateOnPRMerge sets the daemon-wide default for whether sessions
 // auto-terminate when their PR is merged.
 const EnvTerminateOnPRMerge = "AO_TERMINATE_ON_PR_MERGE"
@@ -155,6 +161,11 @@ type Config struct {
 	// StateDir is the root for non-SQLite AO state. It follows the resolved
 	// data directory, matching the desktop host profile and explicit overrides.
 	StateDir string
+	// AllowNewerSchema lets the daemon and `ao import` open a database that a
+	// newer AO already migrated (AO_ALLOW_NEWER_SCHEMA). It is off by default:
+	// both refuse such a database rather than run against a schema they do not
+	// know. It exists for developers who switch branches on a shared dev data dir.
+	AllowNewerSchema bool
 	// Agent is the compatibility agent adapter id selected by AO_AGENT;
 	// startSession fails fast if no adapter with this id is registered.
 	Agent string
@@ -259,6 +270,8 @@ func (c Config) Addr() string {
 //	AO_INSTALLER_SHUTDOWN_TIMEOUT harness installer drain (Go duration > 0, default systeminstall.DefaultShutdownTimeout)
 //	AO_RUN_FILE          running.json path   (default ~/.ao/dev/running.json)
 //	AO_DATA_DIR          durable state dir   (default ~/.ao/dev/data)
+//	AO_ALLOW_NEWER_SCHEMA open a database a newer AO migrated off|on (default off;
+//	                     developer escape hatch for switching branches)
 //	AO_AGENT             compatibility agent id (default claude-code)
 //	AO_APP_RUN_ID        desktop-app launch id, set by the Electron supervisor
 //	                     (default: a fresh id minted per daemon boot)
@@ -520,6 +533,14 @@ func Load() (Config, error) {
 			return Config{}, err
 		}
 		cfg.TrackerIntake = v
+	}
+
+	if raw, ok := os.LookupEnv("AO_ALLOW_NEWER_SCHEMA"); ok && strings.TrimSpace(raw) != "" {
+		v, err := parseToggleEnv("AO_ALLOW_NEWER_SCHEMA", raw)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.AllowNewerSchema = v
 	}
 
 	if raw := os.Getenv("AO_CLIENT"); raw != "" {

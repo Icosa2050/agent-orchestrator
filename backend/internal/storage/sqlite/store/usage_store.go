@@ -1357,10 +1357,9 @@ func (s *Store) ListUsageReportEvents(ctx context.Context, since, until time.Tim
 // listUsageReportEvents runs ListUsageReportEvents on q. Fork: usage seam
 // (FORK.md): the fork report snapshot runs it inside a read transaction.
 func (s *Store) listUsageReportEvents(ctx context.Context, q *gen.Queries, since, until time.Time) ([]domain.UsageReportEvent, error) {
-	const layout = "2006-01-02 15:04:05"
 	rows, err := q.ListUsageReportEvents(ctx, gen.ListUsageReportEventsParams{
-		SinceUtc: since.UTC().Format(layout),
-		UntilUtc: until.UTC().Format(layout),
+		SinceUtc: sql.NullTime{Time: since.UTC(), Valid: true},
+		UntilUtc: sql.NullTime{Time: until.UTC(), Valid: true},
 	})
 	if err != nil {
 		return nil, err

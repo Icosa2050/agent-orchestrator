@@ -17,6 +17,8 @@ import { ipcMain as electronIpcMain } from "electron";
 const ipcMain = localDistributionIpc(electronIpcMain);
 import { randomUUID } from "node:crypto";
 import { getCloudAccessToken } from "./cloud-auth";
+import { ExpectedIpcError } from "./main-error-capture";
+import { isUnreachableFetchError } from "./network-unreachable";
 import { sameControlPlaneUrl, type ControlPlaneUrlResolver } from "./cloud-control-plane-url";
 import {
 	CLOUD_CP_BINARY_TIMEOUT,
@@ -354,7 +356,18 @@ export async function pinnedTargetUrl(
 export function createCloudCpProxy(getDataDir: () => string, options: CloudCpProxyOptions): CloudCpProxy {
 	// Wrap the default so the global fetch is never invoked detached from its
 	// realm (Chromium/Node throw "Illegal invocation" for a bare reference).
-	const doFetch: typeof fetch = options.fetchImpl ?? ((input, init) => fetch(input, init));
+	const fetchImpl: typeof fetch = options.fetchImpl ?? ((input, init) => fetch(input, init));
+	// Offline, or Cloud unreachable: still a rejection with fetch's own text
+	// (the renderer reads "fetch failed" as a network failure), but not an app
+	// fault for the IPC capture to report.
+	const doFetch: typeof fetch = async (input, init) => {
+		try {
+			return await fetchImpl(input, init);
+		} catch (error) {
+			if (isUnreachableFetchError(error)) throw new ExpectedIpcError((error as Error).message, { cause: error });
+			throw error;
+		}
+	};
 
 	const streams = new Map<string, ActiveStream>();
 	const streamIdsBySender = new Map<number, Set<string>>();
