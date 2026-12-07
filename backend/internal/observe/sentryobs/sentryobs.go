@@ -217,6 +217,7 @@ var safeErrorCodes = map[string]struct{}{
 	"MEMORY_UNSUPPORTED":                        {},
 	"MODEL_DISCOVERY_UNAVAILABLE":               {},
 	"NOT_IMPLEMENTED":                           {},
+	"PRICEBOOK_WRITE_FAILED":                    {}, // Fork: usage seam (FORK.md), forkusage write failures
 	"PROJECTS_LIST_FAILED":                      {},
 	"PROJECT_ADD_FAILED":                        {},
 	"PROJECT_CONFIG_UPDATE_FAILED":              {},
@@ -224,6 +225,7 @@ var safeErrorCodes = map[string]struct{}{
 	"PROJECT_PERMISSIONS_UPDATE_FAILED":         {},
 	"PROJECT_REMOVE_FAILED":                     {},
 	"PROJECT_SETTINGS_UPDATE_FAILED":            {},
+	"PROVIDERS_WRITE_FAILED":                    {}, // Fork: usage seam (FORK.md), forkusage write failures
 	"REPORT_CREATE_FAILED":                      {},
 	"REPORT_LIST_FAILED":                        {},
 	"REVIEW_OPERATION_FAILED":                   {},
