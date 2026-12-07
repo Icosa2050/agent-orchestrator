@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Gauge, RefreshCw } from "lucide-react";
 import { Filter } from "@/components/app-icons";
 import { ScrollArea } from "radix-ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LOCAL_DISTRIBUTION } from "../../../shared/fork-identity";
@@ -32,8 +33,12 @@ import { UsageLimitPeaks } from "./UsageLimitPeaks";
 import { UsageSkeleton } from "./UsageSkeleton";
 import { UsageSpend } from "./UsageSpend";
 
-type UsageTab = "spend" | "limits";
-const VIEWS: UsageTab[] = ["spend", "limits"];
+/** Spend and Limits in both scopes; AO Cloud (the org's plan usage) in Cloud only. */
+type UsageTab = "spend" | "limits" | "aoCloud";
+const LOCAL_VIEWS: UsageTab[] = ["spend", "limits"];
+/** Where the sessions ran: this computer (the daemon's report) or AO Cloud. */
+type UsageScope = "local" | "cloud";
+const SCOPES: UsageScope[] = ["local", "cloud"];
 const ALL_PROJECTS = "all";
 const PERIODS = [
 	{ days: 1, label: "usage.period.day" },
@@ -54,6 +59,7 @@ function useNow(intervalMs: number): Date {
 export function UsageView() {
 	const { t, i18n } = useTranslation();
 	const [tab, setTab] = useState<UsageTab>("spend");
+	const [selectedScope, setScope] = useState<UsageScope>("local");
 	const showGlobalToast = useUiStore((state) => state.showGlobalToast);
 	// Fork (Icosa2050): the local build leads with raw token counts, not cost estimates.
 	const [unit, setUnit] = useState<UsageUnit>(LOCAL_DISTRIBUTION ? "tokens" : "cost");
@@ -96,24 +102,60 @@ export function UsageView() {
 	const isLimits = tab === "limits";
 
 	const refresh = async () => {
+		if (isCloud) {
+			setRefreshPending(true);
+			try {
+				if (cloudSpend) await cloudUsage.refetch();
+				else if (cloudLimitsView) await cloudActions.refreshLimits();
+				else if (cloudPlan) {
+					await Promise.all([
+						queryClient.invalidateQueries({ queryKey: cloudBillingQueryKey }),
+						queryClient.invalidateQueries({ queryKey: cloudDailyUsageQueryKey }),
+					]);
+				}
+			} catch (error) {
+				showGlobalToast(t("usage.limits.refreshFailed"), error instanceof Error ? error.message : undefined, "error");
+			} finally {
+				setRefreshPending(false);
+			}
+			return;
+		}
 		if (!isLimits) {
 			await report.refetch();
 			return;
 		}
-		setRefreshingLimits(true);
+		setRefreshPending(true);
 		try {
 			await fleet.refresh();
 		} catch (error) {
 			showGlobalToast(t("usage.limits.refreshFailed"), error instanceof Error ? error.message : undefined, "error");
 		} finally {
-			setRefreshingLimits(false);
+			setRefreshPending(false);
 		}
 	};
 	const refreshing = isLimits ? refreshingLimits || fleet.isFetching : report.isFetching;
 	const loading = <UsageSkeleton view={tab} />;
 	const failed = (error: Error) => <p role="alert" className="py-16 text-center text-sm text-destructive">{error.message}</p>;
 	const staleError = (error: Error | null) => (error ? <p role="alert" className="mb-4 text-xs text-destructive">{error.message}</p> : null);
-	const range = report.data ? formatRange(report.data.since, report.data.until, i18n.language) : null;
+	const rangeSource = isCloud ? cloudUsage.data?.report : report.data;
+	const range = rangeSource ? formatRange(rangeSource.since, rangeSource.until, i18n.language) : null;
+	const cloudLimitsError = cloudLimitsView ? cloudAccounts.error ?? cloudLimits.error : null;
+	const cloudLimitsBody = cloudLimits.data === null ? (
+		// The control plane keeps accounts but doesn't report their limits.
+		<div className="flex flex-col items-center gap-1 py-16 text-center">
+			<p className="text-control font-medium text-foreground">{t("usage.cloudLimits.unavailable.title")}</p>
+			<p className="max-w-sm text-xs text-muted-foreground">{t("usage.cloudLimits.unavailable.body")}</p>
+		</div>
+	) : cloudAccounts.data ? (
+		<>
+			{cloudLimitsError ? <p role="alert" className="mb-4 text-xs text-destructive">{cloudLimitsError.message}</p> : null}
+			<CloudUsageLimits accounts={cloudAccounts.data} limits={cloudLimits.data ?? []} now={now} />
+		</>
+	) : cloudAccounts.error ? (
+		failed(cloudAccounts.error)
+	) : (
+		loading
+	);
 	const selectedProjectName = projectFilter === ALL_PROJECTS ? null : projectNames.get(projectFilter) ?? projectFilter;
 
 	return (
@@ -123,9 +165,9 @@ export function UsageView() {
 				<div className="mx-auto w-full max-w-6xl px-6 pt-3">
 					<div className="flex min-h-control-md items-center gap-2">
 						<div role="group" aria-label={t("usage.views")} className="flex min-w-0 items-center gap-1">
-							{VIEWS.map((view) => (
-								<Button key={view} type="button" size="sm" variant="ghost" aria-pressed={tab === view} onClick={() => setTab(view)}>
-									{t(`usage.view.${view}`)}
+							{views.map((value) => (
+								<Button key={value} type="button" size="sm" variant="ghost" aria-pressed={view === value} onClick={() => setTab(value)}>
+									{t(`usage.view.${value}`)}
 								</Button>
 							))}
 						</div>
@@ -167,7 +209,7 @@ export function UsageView() {
 									</DropdownMenuContent>
 								</DropdownMenu>
 							) : null}
-							{tab === "spend" ? (
+							{showPeriod ? (
 								<div className="flex items-center gap-0.5">
 									<Button type="button" variant="quiet" size="icon-sm" aria-label={t("usage.period.previous")} onClick={() => setOffset((value) => value + 1)}>
 										<ChevronLeft aria-hidden="true" className="size-icon-sm" />
@@ -202,6 +244,15 @@ export function UsageView() {
 								</TooltipTrigger>
 								<TooltipContent side="bottom">{t("usage.refresh")}</TooltipContent>
 							</Tooltip>
+							{cloudAvailable ? (
+								<div role="group" aria-label={t("usage.scope")} className="ms-1.5 flex shrink-0 items-center gap-0.5 rounded-md bg-muted p-0.5">
+									{SCOPES.map((value) => (
+										<Button key={value} type="button" size="sm" variant={scope === value ? "secondary" : "ghost"} aria-pressed={scope === value} onClick={() => setScope(value)}>
+											{t(`usage.scope.${value}`)}
+										</Button>
+									))}
+								</div>
+							) : null}
 						</div>
 					</div>
 					{tab === "limits" && remoteHosts.length > 0 && scope !== ALL_HOSTS ? (

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/access"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/requestscope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/mobilebridge"
@@ -21,6 +22,7 @@ type authState struct {
 	// Set once before the listener starts. Nil accepts only the shared credentials.
 	devices *mobilebridge.AccessDevices
 	codes   *mobilebridge.PairingCodes
+	agents  *access.Registry
 	// passwordOff makes the listener refuse the pairing password.
 	passwordOff atomic.Bool
 }
@@ -101,10 +103,17 @@ func (a *authState) authenticate(tok string, pairing bool) (credential requestsc
 	if pairing && a.codes != nil && a.codes.Valid(tok) {
 		return requestscope.Credential{Kind: requestscope.CredentialPairingCode}, true, false
 	}
+	if token, found := a.agents.Match(tok, time.Now()); found {
+		return requestscope.Credential{Kind: requestscope.CredentialAgent, TokenID: token.ID}, true, false
+	}
 	return requestscope.Credential{}, false, false
 }
 
 func (a *authState) noteUse(credential requestscope.Credential, now time.Time) {
+	if credential.Kind == requestscope.CredentialAgent {
+		a.agents.Touch(credential.TokenID, now)
+		return
+	}
 	if a.devices == nil {
 		return
 	}
@@ -392,21 +401,30 @@ func authMiddleware(state *authState, lock *lockout, connected *mobileConnectRep
 				}
 				conn.owner.mu.Unlock()
 			}
+			// Fork: auth seam (FORK.md). Agent tokens are loopback-only in the
+			// fork: whatever the registry says, an aot_ token never authenticates
+			// on this listener. Not a guess (256-bit), so no lockout.
+			if strings.HasPrefix(tok, access.TokenPrefix) || credential.Kind == requestscope.CredentialAgent {
+				writeForkAgentTokenRefused(w, r)
+				return
+			}
 			// Agent accounts expose local provider credentials and login controls,
-			// and usage carries their emails and limit history. Shared pairing
-			// passwords never authorize them, even when allowed for ordinary app
-			// routes. This listener boundary cannot be spoofed with a loopback
-			// Host header.
-			if authenticated && credential.Kind == requestscope.CredentialPassword && requiresDeviceCredential(r.URL.Path) {
+			// and usage carries their emails and limit history. Only a paired
+			// device or the account token authorizes them: never the shared
+			// pairing password, and never a credential kind added later.
+			// This listener boundary cannot be spoofed with a loopback Host header.
+			if authenticated && requiresDeviceCredential(r.URL.Path) && !forkDeviceGradeCredential(credential.Kind) { // Fork: auth seam (FORK.md)
 				envelope.WriteAPIError(w, r, http.StatusUnauthorized, "unauthorized", "DEVICE_CREDENTIAL_REQUIRED",
 					"this route requires a paired device or account token, not the shared password", nil)
 				return
 			}
 			if authenticated {
-				lock.reset(src)
-				connected.report(remoteSrc)
 				state.noteUse(credential, lock.now())
-				maybeSetPreviewAuthCookie(w, r, tok)
+				if credential.Kind != requestscope.CredentialAgent {
+					lock.reset(src)
+					connected.report(remoteSrc)
+					maybeSetPreviewAuthCookie(w, r, tok)
+				}
 				ctx := requestscope.WithCredential(r.Context(), credential)
 				if bearerToken(r) != "" {
 					ctx = context.WithValue(ctx, lanBearerContextKey{}, true)
@@ -420,6 +438,10 @@ func authMiddleware(state *authState, lock *lockout, connected *mobileConnectRep
 				// Not a guess, so it does not count toward the lockout.
 				envelope.WriteAPIError(w, r, http.StatusUnauthorized, "unauthorized", "DEVICE_CREDENTIAL_REQUIRED",
 					"this host no longer accepts the pairing password; pair this device again", nil)
+				return
+			}
+			if strings.HasPrefix(tok, access.TokenPrefix) {
+				writeAgentTokenInvalid(w, r)
 				return
 			}
 			if strings.HasPrefix(tok, mobilebridge.DeviceTokenPrefix) {
@@ -439,4 +461,31 @@ func authMiddleware(state *authState, lock *lockout, connected *mobileConnectRep
 				"missing or invalid connection password", nil)
 		})
 	}
+}
+
+// forkDeviceGradeCredential is the fork's allow-list for requiresDeviceCredential
+// routes: only a paired device's token or the account token pass. Every other
+// kind (the shared password, a pairing code, an agent token, any kind upstream
+// adds later) is refused. Fork: auth seam (FORK.md).
+func forkDeviceGradeCredential(kind requestscope.CredentialKind) bool {
+	switch kind {
+	case requestscope.CredentialDevice, requestscope.CredentialAccount:
+		return true
+	default:
+		return false
+	}
+}
+
+// writeForkAgentTokenRefused refuses an agent token on the LAN listener. On a
+// device-credential route the code is the same DEVICE_CREDENTIAL_REQUIRED a
+// shared password gets; elsewhere AGENT_TOKEN_LOOPBACK_ONLY says where the token
+// does work. Fork: auth seam (FORK.md).
+func writeForkAgentTokenRefused(w http.ResponseWriter, r *http.Request) {
+	if requiresDeviceCredential(r.URL.Path) {
+		envelope.WriteAPIError(w, r, http.StatusUnauthorized, "unauthorized", "DEVICE_CREDENTIAL_REQUIRED",
+			"this route requires a paired device or account token, not the shared password", nil)
+		return
+	}
+	envelope.WriteAPIError(w, r, http.StatusUnauthorized, "unauthorized", "AGENT_TOKEN_LOOPBACK_ONLY",
+		"agent tokens are accepted only on this computer's loopback listener, not over remote access", nil)
 }

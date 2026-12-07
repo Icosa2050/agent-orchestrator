@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCountdown, usedPercent } from "./usage-limits";
+import { formatCountdown, formatResetTime, usedPercent } from "./usage-limits";
 
 describe("usedPercent", () => {
 	it("is how much of the window is consumed, clamped to 0-100", () => {

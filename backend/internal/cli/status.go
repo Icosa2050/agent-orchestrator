@@ -87,7 +87,7 @@ func newStatusCommand(ctx *commandContext) *cobra.Command {
 				return ctx.runFleetStatus(cmd, opts.json)
 			}
 			if ctx.remote != nil {
-				return ctx.runRemoteStatus(cmd, opts.json)
+				return ctx.runSavedRemoteStatus(cmd, opts.json)
 			}
 			st, err := ctx.inspectDaemon(cmd.Context())
 			if err != nil {

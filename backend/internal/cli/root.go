@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -49,6 +50,13 @@ func executeWithDeps(deps Deps, args []string) error {
 	if err != nil && errors.As(err, &ue) {
 		(&commandContext{deps: deps}).emitCLIUsageError(context.Background(), args, err)
 	}
+	var dry dryRunResult
+	if errors.As(err, &dry) {
+		if dry.allowed {
+			return nil
+		}
+		return exitError{code: exitRefused, err: errors.New(dry.Error())}
+	}
 	return err
 }
 
@@ -65,15 +73,31 @@ func (e usageError) Unwrap() error { return e.err }
 // start can succeed once that process exits.
 const exitDataDirLocked = 75
 
+const (
+	exitNeedsInput = 3
+	exitTimedOut   = 4
+	exitRefused    = 5
+)
+
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e exitError) Error() string { return e.err.Error() }
+func (e exitError) Unwrap() error { return e.err }
+
 // exitSchemaNewer is the exit code of a daemon or `ao import` that refused a
 // database a newer AO already migrated: sysexits EX_DATAERR, since retrying
 // cannot succeed until AO is updated.
 const exitSchemaNewer = 65
 
-// ExitCode maps a CLI error to a process exit code: 2 for usage errors, 75 when
-// another AO process owns the data dir, 65 when a newer AO already migrated the
-// database, the task outcome's code for `ao task`, 1 for any other failure, 0
-// for success.
+// ExitCode maps a CLI error to a process exit code. One table holds for every
+// command: 0 done, 1 failed, 2 wrong usage, 3 a person must act, 4 still going
+// when the wait ended, 5 refused by the caller's grant or agent token, 10 not
+// set up (`ao setup`), 75 another AO process owns the data dir, 65 a newer AO
+// already migrated the database. A new command uses this table, and a new
+// number needs a new meaning.
 func ExitCode(err error) int {
 	if err == nil {
 		return 0
@@ -81,6 +105,13 @@ func ExitCode(err error) int {
 	var ue usageError
 	if errors.As(err, &ue) {
 		return 2
+	}
+	var ee exitError
+	if errors.As(err, &ee) {
+		return ee.code
+	}
+	if refusedByGrant(err) {
+		return exitRefused
 	}
 	var te taskExitError
 	if errors.As(err, &te) {
@@ -100,6 +131,11 @@ func ExitCode(err error) int {
 		return coded.ForkExitCode()
 	}
 	return 1
+}
+
+func refusedByGrant(err error) bool {
+	var apiErr apiResponseError
+	return errors.As(err, &apiErr) && (apiErr.ErrorBody.Code == "GRANT_REFUSED" || apiErr.ErrorBody.Code == "AGENT_TOKEN_INVALID" || apiErr.ErrorBody.Code == "SERVICE_KEY_FORBIDDEN")
 }
 
 // Deps holds the small set of side effects the CLI needs. Tests replace these
@@ -256,6 +292,11 @@ func (d Deps) withDefaults() Deps {
 	return d
 }
 
+var hostCommands = map[string]bool{
+	"task": true, "session": true, "project": true, "send": true, "orchestrator": true,
+	"pr": true, "review": true, "automation": true, "search": true, "artifact": true, "call": true, "actions": true,
+}
+
 // NewRootCommand builds a testable root command.
 func NewRootCommand(deps Deps) *cobra.Command {
 	deps = deps.withDefaults()
@@ -263,9 +304,13 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	var hostName string
 
 	root := &cobra.Command{
-		Use:           "ao",
-		Short:         "Agent Orchestrator",
-		Long:          "Agent Orchestrator manages the local daemon that supervises parallel coding-agent sessions.",
+		Use:   "ao",
+		Short: "Orchestrator",
+		Long: "Orchestrator manages the local daemon that supervises parallel coding-agent sessions.\n\n" +
+			"Start here:\n" +
+			"  ao setup --json                  Get this repository ready: daemon, agent, GitHub, project\n" +
+			"  ao task start \"<brief>\" --wait   Hand the project a task and confirm it started\n" +
+			"  ao task status <task-id>         Follow it (or ao task wait <task-id>)",
 		Version:       VersionString(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -273,6 +318,10 @@ func NewRootCommand(deps Deps) *cobra.Command {
 			if shouldEmitCLIInvocation(cmd) {
 				ctx.emitCLIInvoked(cmd.Context(), cmd)
 			}
+			ctx.fromSession = callerSession()
+			// Fork: fleet seam (FORK.md). --host and $AO_HOST name a saved remote
+			// (`ao remote ls`), never an account machine or Orchestrator Cloud;
+			// fleet.go also takes upstream's AO_TOKEN and --dry-run rules.
 			return ctx.selectRemoteHost(cmd, hostName)
 		},
 	}
@@ -294,8 +343,14 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	root.AddCommand(newServeCommand(ctx))
 	root.AddCommand(newServiceCommand(ctx))
 	root.AddCommand(newSetupCommand(ctx))
-	root.AddCommand(newRemoteHostCommand(ctx))
+	// Fork: fleet seam (FORK.md). One `ao remote` tree: upstream's listener
+	// verbs plus the fork's saved remotes (add/ls/rm). login and hosts only
+	// feed the account --host model the fork does not use (fork_account_cli.go).
+	root.AddCommand(forkRefuseAccountCommand(newLoginCommand(ctx)))
+	root.AddCommand(newLogoutCommand(ctx))
+	root.AddCommand(forkRefuseAccountCommand(newHostsCommand(ctx)))
 	root.AddCommand(newRemoteCommand(ctx))
+	root.AddCommand(newRemoteHostAliasCommand(ctx))
 	root.AddCommand(newUsageCommand(ctx))
 	root.AddCommand(newDoctorCommand(ctx))
 	root.AddCommand(newTriageCommand(ctx))
@@ -307,9 +362,13 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	root.AddCommand(newReportCommand(ctx))
 	root.AddCommand(newArtifactCommand(ctx))
 	root.AddCommand(newPreviewCommand(ctx))
+	root.AddCommand(newAppCommand(ctx))
 	root.AddCommand(newPaneCommand(ctx))
+	root.AddCommand(newCloudCommand(ctx))
 	root.AddCommand(newRenderCommand(ctx))
+	root.AddCommand(newMediaCommand(ctx))
 	root.AddCommand(newMCPCommand(ctx))
+	root.AddCommand(newSkillsCommand())
 	root.AddCommand(newBrowserCommand(ctx))
 	root.AddCommand(newBrowserHostCommand())
 	root.AddCommand(newDeviceCommand(ctx))
@@ -329,10 +388,24 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	root.AddCommand(newPRCommand(ctx))
 	root.AddCommand(newReviewCommand(ctx))
 	root.AddCommand(newAutomationCommand(ctx))
-	root.AddCommand(newCueCommand(ctx))
+	root.AddCommand(newBotCommand(ctx))
+	root.AddCommand(newConnectorCommand(ctx))
 	root.AddCommand(newSearchCommand(ctx))
+	root.AddCommand(newTokenCommand(ctx))
+	root.AddCommand(newWhoamiCommand(ctx))
+	root.AddCommand(newActionsCommand(ctx))
+	root.AddCommand(newCallCommand(ctx))
 	root.AddCommand(newCompletionCommand())
 	root.AddCommand(newVersionCommand())
+
+	for _, cmd := range root.Commands() {
+		if hostCommands[cmd.Name()] {
+			// Fork: fleet seam (FORK.md). The root's persistent --host (saved
+			// remotes) serves these commands too; upstream's per-command --host
+			// and the Cloud-only --org are not registered.
+			cmd.PersistentFlags().BoolVar(&ctx.dryRun, "dry-run", false, "Say whether this caller may run the command, without running it")
+		}
+	}
 
 	return root
 }
@@ -342,6 +415,15 @@ type commandContext struct {
 	// remote, when set by --host or AO_HOST, sends every daemon call to that
 	// saved host instead of the loopback daemon.
 	remote *remoteTarget
+	// host is --host: the account machine this command's daemon calls go to.
+	host        string
+	hostMu      sync.Mutex
+	hostID      string
+	dryRun      bool
+	dry         *dryRunResult
+	cloud       *cloudAccount
+	org         string
+	fromSession string
 	// browserResultObserver, when set, receives each successful browser
 	// command's structured result; `ao browser batch` uses it to judge steps.
 	browserResultObserver func(action string, result map[string]any)

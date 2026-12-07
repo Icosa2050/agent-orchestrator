@@ -411,7 +411,7 @@ func TestForkDeviceTokenRouteRunsOnDevicePaired(t *testing.T) {
 	}
 }
 
-type gateCall struct {
+type forkGateCall struct {
 	path       string
 	credential requestscope.Credential
 	lan        bool
@@ -457,12 +457,12 @@ func newGatedPairingHost(t *testing.T, wrap func(http.Handler) http.Handler) *pa
 // routes) happen before it, so a gate can only narrow access, never widen it.
 func TestForkFleetLANGateRunsAfterTheAuthChain(t *testing.T) {
 	var mu sync.Mutex
-	var calls []gateCall
+	var calls []forkGateCall
 	deny := false
 	gate := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
-			calls = append(calls, gateCall{path: r.URL.Path, credential: requestscope.CredentialFrom(r.Context()), lan: requestscope.IsLAN(r.Context())})
+			calls = append(calls, forkGateCall{path: r.URL.Path, credential: requestscope.CredentialFrom(r.Context()), lan: requestscope.IsLAN(r.Context())})
 			refuse := deny && r.URL.Path == "/api/v1/fleet/v1/capabilities"
 			mu.Unlock()
 			if refuse {
@@ -473,7 +473,7 @@ func TestForkFleetLANGateRunsAfterTheAuthChain(t *testing.T) {
 		})
 	}
 	h := newGatedPairingHost(t, gate)
-	reset := func() []gateCall {
+	reset := func() []forkGateCall {
 		mu.Lock()
 		defer mu.Unlock()
 		out := calls

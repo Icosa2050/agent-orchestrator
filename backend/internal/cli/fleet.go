@@ -12,6 +12,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// forkReservedCloudHost is upstream's --host value for Orchestrator Cloud.
+const forkReservedCloudHost = "cloud"
+
 // remoteCapableCommands documents what --host accepts; each command opts in
 // with the remoteAnnotation set to read-only.
 const remoteCapableCommands = "status, session ls, session get, project ls, project get, account ls, usage report, usage limits"
@@ -77,6 +80,11 @@ func (c *commandContext) selectRemoteHost(cmd *cobra.Command, flagValue string) 
 	if !fromFlag {
 		source = "AO_HOST"
 	}
+	// Upstream #9818: --host cloud runs on Orchestrator Cloud. Refused here,
+	// before any lookup or request, whatever the command.
+	if strings.EqualFold(name, forkReservedCloudHost) {
+		return exitError{code: exitRefused, err: fmt.Errorf("%s=%s: Orchestrator Cloud is unavailable in this local build; --host names a saved remote (`ao remote ls`)", source, name)}
+	}
 	mode, hidden := remoteMode(cmd)
 	switch {
 	case mode == remoteAnnotationLocalOnly || cmd.Name() == "help" || cmd.Name() == "version" || cmd.Name() == "completion":
@@ -93,6 +101,16 @@ func (c *commandContext) selectRemoteHost(cmd *cobra.Command, flagValue string) 
 	}
 	if err := validRemoteName(name); err != nil {
 		return err
+	}
+	// Upstream #9846, scoped: outside an agent session an AO_TOKEN caller is
+	// held to the token's grant on this machine, and a saved remote's device
+	// token would escape it. Inside a session AO_TOKEN is never used (the
+	// session is the caller), so an agent's own --host keeps working.
+	if os.Getenv(agentTokenEnv) != "" && strings.TrimSpace(os.Getenv("AO_SESSION_ID")) == "" {
+		return exitError{code: exitRefused, err: fmt.Errorf("%s is refused while %s is set: the remote's device token would run outside the token's grant", source, agentTokenEnv)}
+	}
+	if c.dryRun {
+		return usageError{fmt.Errorf("--dry-run checks this machine's grants; do not combine it with %s", source)}
 	}
 	target, err := c.openRemote(cmd.Context(), name)
 	if err != nil {
@@ -194,7 +212,7 @@ func (c *commandContext) runFleetStatus(cmd *cobra.Command, asJSON bool) error {
 	return writeHostHealth(cmd.OutOrStdout(), health)
 }
 
-func (c *commandContext) runRemoteStatus(cmd *cobra.Command, asJSON bool) error {
+func (c *commandContext) runSavedRemoteStatus(cmd *cobra.Command, asJSON bool) error {
 	health, _ := c.probeRemote(cmd.Context(), c.remote.remote)
 	if asJSON {
 		return writeJSON(cmd.OutOrStdout(), health)
@@ -232,7 +250,7 @@ func (c *commandContext) runFleetSessions(cmd *cobra.Command, opts sessionListOp
 			}
 			results[i] = res
 			hosts[i].Data = sessionListEntries(res.sessions, res.prSummaries)
-			hosts[i].Meta = &sessionListMeta{HiddenTerminatedCount: res.hiddenTerminated, HiddenOrchestratorCount: res.hiddenOrchestrators}
+			hosts[i].Meta = &sessionListMeta{HiddenTerminatedCount: res.hiddenTerminated, HiddenOrchestratorCount: res.hiddenOrchestrators, Hint: hiddenSessionsHint(res.hiddenTerminated, res.hiddenOrchestrators, res.hiddenTerminatedOrchestrators)}
 		}()
 	}
 	wg.Wait()
@@ -260,7 +278,7 @@ func (c *commandContext) runFleetSessions(cmd *cobra.Command, opts sessionListOp
 			continue
 		}
 		r := results[i]
-		if err := writeSessionList(cmd, r.sessions, r.prSummaries, r.hiddenTerminated, r.hiddenOrchestrators, c.deps.Now()); err != nil {
+		if err := writeSessionList(cmd, r.sessions, r.prSummaries, r.hiddenTerminated, r.hiddenOrchestrators, r.hiddenTerminatedOrchestrators, c.deps.Now()); err != nil {
 			return err
 		}
 	}

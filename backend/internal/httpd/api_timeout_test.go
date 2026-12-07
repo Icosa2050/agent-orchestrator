@@ -19,6 +19,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/requestscope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/computeruse"
+	"github.com/aoagents/agent-orchestrator/backend/internal/service/connectors"
 	prsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/pr"
 	projectsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/project"
 	sessionsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/session"
@@ -67,7 +68,9 @@ func (s *timeoutProbeSessionService) Spawn(ctx context.Context, _ ports.SpawnCon
 }
 
 func (s *timeoutProbeSessionService) GetRecord(ctx context.Context, _ domain.SessionID) (domain.SessionRecord, error) {
-	s.previewBudget <- remainingRequestBudget(ctx)
+	if s.previewBudget != nil {
+		s.previewBudget <- remainingRequestBudget(ctx)
+	}
 	return domain.SessionRecord{}, errors.New("probe only")
 }
 
@@ -282,6 +285,59 @@ func TestStackMergeRouteUsesExtendedTimeout(t *testing.T) {
 			}
 		case <-time.After(time.Second):
 			t.Fatalf("%s never reached the PR service: status=%d body=%s", tc.path, response.Code, response.Body.String())
+		}
+	}
+}
+
+// timeoutProbeConnectors records the request budget a connector call runs under.
+type timeoutProbeConnectors struct {
+	controllers.ConnectorService
+	budget chan time.Duration
+}
+
+func (p *timeoutProbeConnectors) Get(context.Context, string) (connectors.Connector, error) {
+	return connectors.Connector{}, nil
+}
+
+func (p *timeoutProbeConnectors) CallbackURL() string { return "" }
+
+func (p *timeoutProbeConnectors) Test(ctx context.Context, _ string) (connectors.Connector, error) {
+	p.budget <- remainingRequestBudget(ctx)
+	return connectors.Connector{}, nil
+}
+
+func (p *timeoutProbeConnectors) StartSignIn(ctx context.Context, _ string) (string, error) {
+	p.budget <- remainingRequestBudget(ctx)
+	return "", nil
+}
+
+func (p *timeoutProbeConnectors) FinishFromAddress(ctx context.Context, _, _ string) (connectors.Connector, error) {
+	p.budget <- remainingRequestBudget(ctx)
+	return connectors.Connector{}, nil
+}
+
+// A connector test, a sign-in start and a sign-in finish each wait on the
+// connector's own server, which a short configured REST budget would cut off.
+func TestConnectorServerRoutesUseExtendedTimeout(t *testing.T) {
+	const configuredTimeout = 250 * time.Millisecond
+	svc := &timeoutProbeConnectors{budget: make(chan time.Duration, 1)}
+	router := NewRouterWithControl(config.Config{RequestTimeout: configuredTimeout}, discardLogger(), nil, APIDeps{Connectors: svc}, ControlDeps{})
+	for _, tc := range []struct{ path, body string }{
+		{path: "/api/v1/connectors/linear/test"},
+		{path: "/api/v1/connectors/linear/connect"},
+		{path: "/api/v1/connectors/linear/connect/finish", body: `{"callbackUrl":"http://127.0.0.1:3001/oauth/mcp/callback?code=c&state=s"}`},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		select {
+		case budget := <-svc.budget:
+			if budget < 119*time.Second || budget > 2*time.Minute {
+				t.Fatalf("%s budget = %s, want about 2 minutes", tc.path, budget)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s never reached the connector service: status=%d body=%s", tc.path, response.Code, response.Body.String())
 		}
 	}
 }
@@ -606,33 +662,38 @@ type timeoutProbeDevices struct {
 
 func (d *timeoutProbeDevices) probe(ctx context.Context) { d.budget <- remainingRequestBudget(ctx) }
 
-func (d *timeoutProbeDevices) Install(ctx context.Context, _ domain.SessionID, _ string) (devices.Lease, error) {
+func (d *timeoutProbeDevices) Install(ctx context.Context, _ domain.SessionID, _ ports.DevicePlatform, _ string) (devices.Lease, error) {
 	d.probe(ctx)
 	return devices.Lease{}, nil
 }
 
-func (d *timeoutProbeDevices) Launch(ctx context.Context, _ domain.SessionID, _ string) (devices.Lease, error) {
+func (d *timeoutProbeDevices) Launch(ctx context.Context, _ domain.SessionID, _ ports.DevicePlatform, _ string) (devices.Lease, error) {
 	d.probe(ctx)
 	return devices.Lease{}, nil
 }
 
-func (d *timeoutProbeDevices) Close(ctx context.Context, _ domain.SessionID, _ bool) error {
+func (d *timeoutProbeDevices) Close(ctx context.Context, _ domain.SessionID, _ ports.DevicePlatform, _ bool) error {
 	d.probe(ctx)
 	return nil
 }
 
-func (d *timeoutProbeDevices) PressButton(ctx context.Context, _ domain.SessionID, _ string) error {
+func (d *timeoutProbeDevices) PressButton(ctx context.Context, _ domain.SessionID, _ ports.DevicePlatform, _ string) error {
 	d.probe(ctx)
 	return nil
 }
 
-func (d *timeoutProbeDevices) Lease(domain.SessionID) (devices.Lease, bool) {
+func (d *timeoutProbeDevices) Lease(domain.SessionID, ports.DevicePlatform) (devices.Lease, bool) {
 	return devices.Lease{}, false
 }
 
 func (d *timeoutProbeDevices) SetAvailable(bool) {}
 
 func (d *timeoutProbeDevices) Status(ctx context.Context) devices.Status {
+	d.probe(ctx)
+	return devices.Status{}
+}
+
+func (d *timeoutProbeDevices) Support(ctx context.Context) devices.Status {
 	d.probe(ctx)
 	return devices.Status{}
 }
@@ -653,6 +714,7 @@ func TestDeviceCommandRoutesOutlastTheRESTBudget(t *testing.T) {
 		{http.MethodPost, "/api/v1/sessions/s-1/device/close", `{"shutdown":true}`, true},
 		{http.MethodPost, "/api/v1/sessions/s-1/device/button", `{"button":"home"}`, true},
 		{http.MethodGet, "/api/v1/devices", "", false},
+		{http.MethodGet, "/api/v1/devices?summary=true", "", false},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(tc.body))
 		req.Header.Set("Content-Type", "application/json")
