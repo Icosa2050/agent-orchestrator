@@ -271,16 +271,20 @@ pass "non-executable bundled program refused"
 # 16. A daemon in an unknown state keeps every release; a dead one's run file does not.
 sh "$installer" --bundle "$bundle" --sha256 "$digest" >/dev/null 2>&1 || fail "install before run-file checks"
 n0="$(find "$HOME/.ao/host/releases" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+# Fork: the Icosa build's default run file is ~/.ao/dev/running.json (host launch
+# profile, FORK.md), so that is the file its bundled `ao status` reads.
+run_file="$HOME/.ao/dev/running.json"
+mkdir -p "${run_file%/*}"
 sleep 300 & alive=$!
-printf '{"pid": %s, "port": 1, "startedAt": "2026-01-01T00:00:00Z"}\n' "$alive" > "$HOME/.ao/running.json"
+printf '{"pid": %s, "port": 1, "startedAt": "2026-01-01T00:00:00Z"}\n' "$alive" > "$run_file"
 out="$(sh "$installer" --bundle "$bundle" --sha256 "$digest" 2>&1)" || fail "install with a live unknown daemon"
 kill "$alive"; wait "$alive" 2>/dev/null || true
 n1="$(find "$HOME/.ao/host/releases" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
 [[ "$n1" -eq $((n0 + 1)) ]] || fail "pruned while a daemon of unknown state was alive ($n0 -> $n1)"
 [[ "$out" == *"Kept older releases"* ]] || fail "no note that pruning was skipped"
-printf '{"pid": %s, "port": 1, "startedAt": "2026-01-01T00:00:00Z"}\n' "$(dead_pid)" > "$HOME/.ao/running.json"
+printf '{"pid": %s, "port": 1, "startedAt": "2026-01-01T00:00:00Z"}\n' "$(dead_pid)" > "$run_file"
 sh "$installer" --bundle "$bundle" --sha256 "$digest" >/dev/null 2>&1 || fail "install with a stale run file"
-rm -f "$HOME/.ao/running.json"
+rm -f "$run_file"
 n2="$(find "$HOME/.ao/host/releases" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
 if [[ "$(uname -s)" == Linux ]]; then
 	# A pid can be hidden on Linux (as `ao status` assumes): a stale run file keeps all.

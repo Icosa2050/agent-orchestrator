@@ -635,6 +635,10 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   line (`fork_onboarding_prompt.go`): no pricing, Cloud, Sign in highlight or
   hosted docs links; phone pairing needs no account; analytics off by
   default. `TestForkPromptHasNoCloudSection`, `TestForkOnboardingPromptIsLocal`.
+- **Host installer test (#9355).** `scripts/install.test.sh` section 16 writes
+  its fake run file to `~/.ao/dev/running.json`, the Icosa build's default run
+  file (host launch profile), which the bundled `ao status` reads; upstream's
+  `~/.ao/running.json` made every host-package job fail.
 - **Updater never crashes main (owner, pass 2).** electron-updater builds its
   platform updater on first read of `autoUpdater`, and `MacUpdater` throws for
   a non-semver app version; read at module load that was an uncaught exception
