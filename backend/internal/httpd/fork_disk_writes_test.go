@@ -138,9 +138,15 @@ func TestForkDiskQuietPollRoutesLogBelowDebug(t *testing.T) {
 			t.Errorf("GET %s logged by a DEBUG logger: %s", path, out)
 		}
 	}
+	// Upstream (sync 2026-12-07 pass 2) logs every fast successful read at
+	// trace, which already covers the fork's quiet polls; writes and errors on
+	// any route still log at INFO.
 	for _, path := range []string{"/api/v1/sessions", "/api/v1/sessions/ao-1/conversation"} {
-		if out := serve(http.MethodGet, path); !strings.Contains(out, "http request") {
-			t.Errorf("GET %s not logged at INFO", path)
+		if out := serve(http.MethodGet, path); out != "" {
+			t.Errorf("successful GET %s logged by a DEBUG logger: %s", path, out)
+		}
+		if out := serve(http.MethodPost, path); !strings.Contains(out, "http request") {
+			t.Errorf("POST %s not logged at INFO", path)
 		}
 	}
 	if out := serve(http.MethodPost, "/api/v1/awake"); !strings.Contains(out, "http request") {

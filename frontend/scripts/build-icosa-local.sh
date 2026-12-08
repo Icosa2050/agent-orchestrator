@@ -47,6 +47,9 @@ export ICOSA_BUNDLE_VERSION="$bundle_version"
 export APPLE_SIGNING_IDENTITY='Developer ID Application: Markus Frommherz (L98MZWWR98)'
 export AO_RELEASE_REPO='Icosa2050/agent-orchestrator'
 unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER AO_PUBLISHED_BUILD SENTRY_AUTH_TOKEN
+# Fork (FORK.md, G1): never bake a release telemetry key, host, DSN or the
+# official-build flag into the local build, whatever the calling shell exports.
+unset AO_RELEASE_POSTHOG_KEY VITE_AO_OFFICIAL_BUILD VITE_AO_POSTHOG_KEY VITE_AO_POSTHOG_HOST AO_TELEMETRY_POSTHOG_KEY AO_TELEMETRY_POSTHOG_HOST AO_TELEMETRY_REMOTE AO_SENTRY_DSN AO_ELECTRON_SENTRY_DSN
 profile=${AO_NOTARY_PROFILE:-icosa-orchestrator-notary}
 unset AO_NOTARY_PROFILE
 if xcrun notarytool history --keychain-profile "$profile" > notary-profile-check.log 2>&1; then

@@ -138,6 +138,7 @@ func (s *Store) UpdateAutomation(ctx context.Context, rec domain.Automation) (bo
 			HookSignatureHeader: rec.HookSignatureHeader,
 			HookFilters:         strings.Join(rec.HookFilters, "\n"),
 			HookDedupeKey:       rec.HookDedupeKey,
+			ContinueSession:     rec.ContinueSession,
 		})
 		if err != nil || rows == 0 || rec.Enabled || rec.Trigger != domain.AutomationTriggerCall {
 			return err
@@ -287,6 +288,7 @@ func automationToInsert(rec domain.Automation) gen.InsertAutomationParams {
 		HookSignatureHeader: rec.HookSignatureHeader,
 		HookFilters:         strings.Join(rec.HookFilters, "\n"),
 		HookDedupeKey:       rec.HookDedupeKey,
+		ContinueSession:     rec.ContinueSession,
 	}
 }
 
@@ -317,6 +319,7 @@ func automationFromGen(row gen.Automation) domain.Automation {
 		HookSignatureHeader: row.HookSignatureHeader,
 		HookFilters:         splitLines(row.HookFilters),
 		HookDedupeKey:       row.HookDedupeKey,
+		ContinueSession:     row.ContinueSession,
 	}
 }
 
@@ -376,6 +379,56 @@ func (s *Store) InsertCalledAutomationRun(ctx context.Context, run domain.Automa
 		return "", fmt.Errorf("insert called automation run %s: %w", run.AutomationID, err)
 	}
 	return status, nil
+}
+
+// InsertManualAutomationRun queues one Run now run unless the automation
+// already has a run waiting, starting or running. It then returns that run
+// with inserted=false. The check and the insert share one transaction, so two
+// Run now requests cannot both queue.
+func (s *Store) InsertManualAutomationRun(ctx context.Context, run domain.AutomationRun) (domain.AutomationRun, bool, error) {
+	run.Manual = true
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var open domain.AutomationRun
+	inserted := false
+	err := s.inTx(ctx, "insert manual automation run", func(q *gen.Queries) error {
+		row, err := q.GetOpenAutomationRun(ctx, run.AutomationID)
+		if err == nil {
+			open = automationRunFromGen(row)
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		// A scheduled occurrence may already hold this instant; take the next free one.
+		for range 8 {
+			rows, err := q.InsertAutomationRun(ctx, automationRunToInsert(run))
+			if err != nil {
+				return err
+			}
+			if rows > 0 {
+				open, inserted = run, true
+				return nil
+			}
+			run.ScheduledFor = run.ScheduledFor.Add(time.Microsecond)
+		}
+		return fmt.Errorf("no free occurrence slot near %s", run.ScheduledFor)
+	})
+	if err != nil {
+		return domain.AutomationRun{}, false, fmt.Errorf("insert manual automation run %s: %w", run.AutomationID, err)
+	}
+	return open, inserted, nil
+}
+
+// MarkAutomationRunManual turns a waiting scheduled run into a Run now.
+func (s *Store) MarkAutomationRunManual(ctx context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	rows, err := s.qw.MarkAutomationRunManual(ctx, gen.MarkAutomationRunManualParams{UpdatedAt: now, ID: id})
+	if err != nil {
+		return false, fmt.Errorf("mark automation run %s manual: %w", id, err)
+	}
+	return rows > 0, nil
 }
 
 // CreateAutomationRun inserts one logical occurrence. When the occurrence was
@@ -460,6 +513,21 @@ func (s *Store) RecordAutomationRunOutcome(ctx context.Context, id domain.Automa
 func (s *Store) CompleteAutomationRun(ctx context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	rows, err := s.qw.CompleteAutomationRun(ctx, gen.CompleteAutomationRunParams{FinishedAt: timePtrToNullTime(&now), UpdatedAt: now, ID: id})
+	if err != nil {
+		return false, fmt.Errorf("complete automation run %s: %w", id, err)
+	}
+	return rows > 0, nil
+}
+
+// CompleteSettledAutomationRun completes a running run only when its session
+// ended or its Chat work settled successfully (AutomationRunCanComplete), read
+// in the same writer transaction. Fork #6 (FORK.md): idle alone is not
+// completion for a live worker. Upstream's CompleteAutomationRun stays
+// unconditional for paths that carry their own evidence (sync 2026-12-07 pass 2).
+func (s *Store) CompleteSettledAutomationRun(ctx context.Context, id domain.AutomationRunID, now time.Time) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	var completed bool
 	err := s.inTx(ctx, "complete automation run", func(q *gen.Queries) error {
 		ready, err := q.AutomationRunCanComplete(ctx, id)
@@ -517,6 +585,7 @@ func automationRunToInsert(rec domain.AutomationRun) gen.InsertAutomationRunPara
 		UpdatedAt:      rec.UpdatedAt,
 		Prompt:         nullableString(rec.Prompt),
 		DedupeKey:      nullableString(rec.DedupeKey),
+		Manual:         rec.Manual,
 	}
 }
 
@@ -537,6 +606,7 @@ func automationRunFromGen(row gen.AutomationRun) domain.AutomationRun {
 		UpdatedAt:      row.UpdatedAt,
 		Prompt:         row.Prompt.String,
 		DedupeKey:      row.DedupeKey.String,
+		Manual:         row.Manual,
 	}
 }
 
@@ -571,10 +641,24 @@ func (s *Store) ListAutomationRuns(ctx context.Context, filter domain.Automation
 
 // AutomationSessionReadyToComplete reads durable completion evidence. Idle
 // workers with no successful outcome, unsettled turns, or open PRs stay active.
-func (s *Store) AutomationSessionReadyToComplete(ctx context.Context, id domain.SessionID, now time.Time) (bool, error) {
-	ready, err := s.qr.AutomationSessionReadyToComplete(ctx, gen.AutomationSessionReadyToCompleteParams{SessionID: id, Now: timePtrToNullTime(&now)})
+// A Chat run that sent its prompt under its own id is judged by that turn.
+// turnOnly asks only whether the turn finished.
+func (s *Store) AutomationSessionReadyToComplete(ctx context.Context, id domain.SessionID, runID domain.AutomationRunID, turnOnly bool, now time.Time) (bool, error) {
+	ready, err := s.qr.AutomationSessionReadyToComplete(ctx, gen.AutomationSessionReadyToCompleteParams{SessionID: id, RunID: string(runID), TurnOnly: turnOnly, Now: timePtrToNullTime(&now)})
 	if err != nil {
 		return false, fmt.Errorf("read automation session completion: %w", err)
 	}
 	return ready, nil
+}
+
+// LatestAutomationRunSessionID returns the session of the newest run that has one.
+func (s *Store) LatestAutomationRunSessionID(ctx context.Context, id domain.AutomationID) (domain.SessionID, bool, error) {
+	sessionID, err := s.qr.GetLatestAutomationRunSessionID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && sessionID == nil) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("latest automation run session %s: %w", id, err)
+	}
+	return *sessionID, true, nil
 }

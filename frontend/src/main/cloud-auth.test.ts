@@ -1,3 +1,4 @@
+// @vitest-environment node
 vi.mock("../shared/fork-identity", () => ({ LOCAL_DISTRIBUTION: false }));
 vi.mock("./local-distribution-ipc", () => ({ localDistributionIpc: (ipc: unknown) => ipc }));
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -48,6 +49,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 // The browser login itself is exercised in provider-auth-flow tests; here it
 // just returns a captured credential.
 vi.mock("./provider-auth-flow", () => ({
+  providerAuthAvailable: vi.fn().mockReturnValue(false),
   providerAuthFlow: () => ({ authenticate: mocks.providerAuthenticate }),
 }));
 

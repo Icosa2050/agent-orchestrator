@@ -89,6 +89,7 @@ func TestSystemPromptGuardAllowsHighLevelRoleAndBehaviorSummary(t *testing.T) {
 		"orchestrators coordinate work and spawn or redirect workers",
 		"workers complete assigned tasks, issues, features",
 		"PR/MR workflow when applicable",
+		"when the human directly asks to view or edit the project's user-configured instructions (project rules)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("guard missing %q:\n%s", want, got)
@@ -119,9 +120,43 @@ func TestBuildSystemPrompt_OrchestratorRequiresConfirmationAndAOOnlyDelegation(t
 		"ao://sessions/{project-id}/{session-id}/artifacts/{path}",
 		"Use stable project and session IDs",
 		"operating-system deep links",
+		`Treat "rule" / "rules" as an alias for project "instructions"`,
+		"project_instructions_get",
+		"project_instructions_update",
+		`ao project set-config mer --orchestrator-rules "<text>" --agent-rules "<text>"`,
+		"`ao://settings/{section}`",
+		"`ao://projects/{project-id}/settings`",
+		"`#{section-name}`",
+		"`commands/links.md`",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("orchestrator prompt missing %q:\n%s", want, got)
+		}
+	}
+}
+
+// Fork (FORK.md, sync 2026-12-07 pass 2, M8): the fork has no Orchestrator
+// Cloud, and `ao cloud` refuses, so no agent prompt tells an orchestrator to
+// ask the app about moving work there. Replaces upstream's
+// TestBuildSystemPrompt_OrchestratorAsksTheAppBeforeSuggestingCloud.
+func TestForkPromptHasNoCloudSection(t *testing.T) {
+	prompts := map[string]string{
+		"orchestrator": buildSystemPromptText(systemPromptConfig{Role: sessionPromptRoleOrchestrator, Project: promptProject{ID: "mer", Name: "Mercury"}}),
+		"worker":       buildSystemPromptText(systemPromptConfig{Role: sessionPromptRoleWorker, Project: promptProject{ID: "mer", Name: "Mercury"}}),
+		"bot":          botOrchestratorRole(),
+	}
+	// Sessions are told to read the installed using-ao skill; its index must not
+	// send orchestrators to `ao cloud` before starting workers either.
+	skill, err := os.ReadFile(filepath.Join("..", "skillassets", "using-ao", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts["using-ao SKILL.md"] = string(skill)
+	for name, got := range prompts {
+		for _, banned := range []string{"Orchestrator Cloud", "ao cloud", "orchestrator.inc"} {
+			if strings.Contains(got, banned) {
+				t.Fatalf("%s prompt contains %q:\n%s", name, banned, got)
+			}
 		}
 	}
 }
@@ -145,6 +180,11 @@ func TestBuildSystemPrompt_WorkerHandlesTaskSourcesAndProviderPRRules(t *testing
 		"do not invent issue, PR, or MR requirements",
 		"Do not use the agent runtime's built-in subagent or task-delegation tools",
 		"If no orchestrator is attached, continue serially and report the need for additional workers to the human",
+		"## Project Instructions",
+		`Treat "rule" / "rules" as an alias for project "instructions"`,
+		"project_instructions_get",
+		"project_instructions_update",
+		`ao project set-config mer --agent-rules "<text>"`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("worker prompt missing %q:\n%s", want, got)

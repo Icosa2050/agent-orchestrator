@@ -2,11 +2,11 @@ package lifecycle
 
 import (
 	"encoding/json"
-	"fmt"
 	"sort"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
@@ -44,13 +44,28 @@ type subagentActivityFacts struct {
 	// Field names are shared with domain.ParseActivityFactsBackground.
 	BackgroundTasks []domain.BackgroundTask `json:"backgroundTasks,omitempty"`
 	BackgroundAt    int64                   `json:"backgroundAt,omitempty"`
+	PendingTurnEnd  string                  `json:"pendingTurnEnd,omitempty"`
+	PendingEndAt    int64                   `json:"pendingEndAt,omitempty"`
+}
+
+// parentTurnEnd is the parent turn end a fully reduced signal decides. Once
+// reduced, event replaces the session's idle transition as the turn end: a
+// child's stop or expiry is not one. held is an end an earlier signal saved
+// while children ran; it is sent, with its own time, by the write that clears it.
+type parentTurnEnd struct {
+	reduced bool
+	event   string
+	held    string
+	heldAt  time.Time
 }
 
 // reduceSubagentActivity combines the parent turn with native child
-// lifetimes before the existing permission/tool precedence rule runs.
+// lifetimes before the existing permission/tool precedence rule runs. A
+// parent turn that ends while children run is held in the facts, and returned
+// once the session goes idle or the parent starts its next turn.
 func reduceSubagentActivity(
 	rec domain.SessionRecord, s ports.ActivitySignal, now time.Time,
-) (ports.ActivitySignal, string, error) {
+) (ports.ActivitySignal, string, parentTurnEnd, error) {
 	var stored string
 	switch rec.Harness {
 	case domain.HarnessClaudeCode:
@@ -58,15 +73,15 @@ func reduceSubagentActivity(
 	case domain.HarnessCodex:
 		stored = rec.Metadata.CodexActivityFacts
 	default:
-		return s, "", nil
+		return s, "", parentTurnEnd{}, nil
 	}
 	if domain.NormalizeSessionMode(rec.Mode) != domain.SessionModeTUI ||
 		s.LaunchID == "" || (!s.Valid && s.SubagentID == "") {
-		return s, stored, nil
+		return s, stored, parentTurnEnd{}, nil
 	}
 	if stored == "" && s.SubagentID == "" &&
 		(s.Event != "stop" || (s.RunningSubagentIDs == nil && (s.BackgroundTasks == nil || len(*s.BackgroundTasks) == 0))) {
-		return s, "", nil
+		return s, "", parentTurnEnd{}, nil
 	}
 	var facts subagentActivityFacts
 	if stored != "" {
@@ -79,6 +94,14 @@ func reduceSubagentActivity(
 	if facts.LaunchID != s.LaunchID ||
 		(s.AgentSessionID != "" && facts.NativeSessionID != "" && facts.NativeSessionID != s.AgentSessionID) {
 		facts = subagentActivityFacts{LaunchID: s.LaunchID, ParentState: rec.Activity.State}
+	}
+	end := parentTurnEnd{reduced: true}
+	wasHeld := facts.PendingTurnEnd != ""
+	release := func() {
+		if wasHeld {
+			end.held, end.heldAt = facts.PendingTurnEnd, time.Unix(0, facts.PendingEndAt).UTC()
+		}
+		facts.PendingTurnEnd, facts.PendingEndAt, wasHeld = "", 0, false
 	}
 	if s.AgentSessionID != "" {
 		facts.NativeSessionID = s.AgentSessionID
@@ -98,14 +121,14 @@ func reduceSubagentActivity(
 		expireRunningChildren(&facts, at)
 		if len(facts.PendingSpawns) > 0 {
 			s.Valid = false
-			return s, stored, nil
+			return s, stored, parentTurnEnd{}, nil
 		}
 		for _, child := range facts.Children {
 			if child.Running {
 				// The parent's idle composer does not prove its background child
 				// stopped. Suppress this observer signal without rewriting facts.
 				s.Valid = false
-				return s, stored, nil
+				return s, stored, parentTurnEnd{}, nil
 			}
 		}
 	}
@@ -128,7 +151,7 @@ func reduceSubagentActivity(
 			if (!known && at <= facts.SnapshotAt) || (known && (!child.Running || at < child.At)) {
 				if !newerSnapshot {
 					s.Valid = false
-					return s, stored, nil
+					return s, stored, parentTurnEnd{}, nil
 				}
 			} else {
 				facts.Children[s.SubagentID] = subagentChildFact{At: at}
@@ -137,7 +160,7 @@ func reduceSubagentActivity(
 			if !known && at <= facts.SnapshotAt {
 				// A later parent snapshot already proved this child was absent.
 				s.Valid = false
-				return s, stored, nil
+				return s, stored, parentTurnEnd{}, nil
 			} else if !known || child.Running ||
 				(rec.Harness == domain.HarnessCodex && s.Event == "user-prompt-submit" && at > child.At) {
 				if rec.Harness == domain.HarnessCodex && s.Event == "subagent-start" && (!known || !child.Running) {
@@ -151,7 +174,7 @@ func reduceSubagentActivity(
 			} else {
 				// A delayed child event cannot revive a stopped turn.
 				s.Valid = false
-				return s, stored, nil
+				return s, stored, parentTurnEnd{}, nil
 			}
 		}
 	} else if s.Valid && at >= facts.ParentAt {
@@ -167,6 +190,17 @@ func reduceSubagentActivity(
 			}
 		}
 		if s.Event != "notification" || (!childRunning && facts.ParentAt >= facts.LastChildAt) {
+			switch {
+			case s.State == domain.ActivityExited:
+				facts.PendingTurnEnd, facts.PendingEndAt = "", 0
+			case s.State != domain.ActivityIdle:
+				release()
+			case facts.ParentState != domain.ActivityIdle:
+				facts.PendingTurnEnd, facts.PendingEndAt = s.Event, at
+			case at > facts.ParentAt && (s.Event == "stop" || s.Event == "stop-failure" || s.Event == "post-agent"):
+				release()
+				facts.PendingTurnEnd, facts.PendingEndAt = s.Event, at
+			}
 			facts.ParentState = s.State
 			facts.ParentAt = at
 		}
@@ -227,11 +261,17 @@ func reduceSubagentActivity(
 		s.Valid = true
 		s.State = state
 	}
+	if s.Valid && s.State == domain.ActivityIdle && facts.PendingTurnEnd != "" {
+		if !wasHeld {
+			end.event = facts.PendingTurnEnd
+		}
+		release()
+	}
 	encoded, err := json.Marshal(facts)
 	if err != nil {
-		return s, "", fmt.Errorf("encode subagent activity facts: %w", err)
+		return s, "", parentTurnEnd{}, errors.Errorf("encode subagent activity facts: %w", err)
 	}
-	return s, string(encoded), nil
+	return s, string(encoded), end, nil
 }
 
 func hasRunningChild(children map[string]subagentChildFact) bool {

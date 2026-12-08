@@ -67,6 +67,7 @@ backend/internal/cli/remote_devices
 frontend/src/shared/cli-link
 frontend/src/main/session-deep-link
 backend/internal/daemon/remote_host_directory
+backend/internal/daemon/fork_remote_host_publisher
 backend/internal/mobilebridge/
 backend/internal/adapters/telemetry/optout
 backend/internal/adapters/telemetry/identity
@@ -78,6 +79,16 @@ scripts/fork/
 .github/workflows/fork-guard.yml
 .github/workflows/public-boundary.yml
 .github/workflows/ci.yml
+backend/internal/httpd/auth.go
+backend/internal/cli/login
+backend/internal/cli/hosts
+backend/internal/cli/cloud
+backend/internal/session_manager/prompt.go
+backend/internal/session_manager/onboarding_
+backend/internal/httpd/controllers/sessions.go
+frontend/forge.config.ts
+frontend/src/main/auto-updater.ts
+frontend/src/main/fork-updater-guard.ts
 '
 
 # Files carrying fork-only fixes; an upstream change there can drop the fix

@@ -1,5 +1,6 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { OPEN_SESSION_DEEP_LINK_CHANNEL, isSessionDeepLink, normalizeSessionDeepLink } from "./deep-links";
+import { OPEN_SESSION_DEEP_LINK_CHANNEL, isSessionDeepLink, normalizeSessionDeepLink, sessionDeepLinkHost } from "./deep-links";
 
 describe("isSessionDeepLink", () => {
 	it("accepts a valid session link", () => {
@@ -62,6 +63,13 @@ describe("normalizeSessionDeepLink", () => {
 
 	it("strips a trailing slash", () => {
 		expect(normalizeSessionDeepLink("icosa-orchestrator://sessions/demo/demo-1/")).toBe("icosa-orchestrator://sessions/demo/demo-1");
+	});
+
+	it("keeps only a well-formed ?host= (fork: the machine that made the link)", () => {
+		expect(normalizeSessionDeepLink("icosa-orchestrator://sessions/demo/demo-1?host=h_mini&src=x#f")).toBe("icosa-orchestrator://sessions/demo/demo-1?host=h_mini");
+		expect(normalizeSessionDeepLink("icosa-orchestrator://sessions/demo/demo-1?host=bad%20id")).toBe("icosa-orchestrator://sessions/demo/demo-1");
+		expect(sessionDeepLinkHost("icosa-orchestrator://sessions/demo/demo-1?host=h_mini")).toBe("h_mini");
+		expect(sessionDeepLinkHost("icosa-orchestrator://sessions/demo/demo-1")).toBeUndefined();
 	});
 
 	it("strips query and hash", () => {

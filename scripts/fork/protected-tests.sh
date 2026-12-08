@@ -50,19 +50,26 @@ src/main/cloud-share.test.ts 20
 src/main/cloud-share-ipc.test.ts 20
 src/main/cloud-cp-proxy.test.ts 22
 src/main/cloud-folder-push.test.ts 84
+src/shared/cli-link.test.ts 25
+src/main/fork-updater-guard.test.ts 5
+src/shared/fork-sentry-dsn.test.ts 2
+src/renderer/lib/fork-session-link-host.test.ts 2
 '
 
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
 backend_tests='
 ./internal/httpd ^(TestLAN|TestMobileLAN|TestAccountTokenIssuanceReturnsThroughRealLANListener) 29
-./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials|TestForkLoopbackTunnel|TestForkLANHooks|TestForkRemoteComputerUse) 6
+./internal/httpd ^(TestForkAgentAccounts|TestForkUsageRequiresDeviceCredentials|TestForkLoopbackTunnel|TestForkLANHooks|TestForkRemoteComputerUse|TestForkAgentToken|TestForkDeviceCredentialKind|TestForkWebhook|TestForkUseTailscale|TestRemoteListenerAcceptsAnAgentToken) 12
 ./internal/httpd/controllers ^TestRemoteComputerUse 4
 ./internal/httpd/controllers ^(TestLANOnly|TestTunnelOnly|TestMobileStatus) 19
-./internal/cli ^TestRemoteHost 7
+./internal/cli ^(TestRemoteHost|TestFork(Remote|Login|Host|DryRun)) 20
+./internal/httpd/controllers ^TestForkSessionLink 1
+./internal/session_manager ^(TestForkPromptHasNoCloudSection|TestForkOnboardingPromptIsLocal)$ 2
 ./internal/config ^TestForkHostLaunchProfile 4
 ./internal/cli ^TestForkCLIUsesHostLaunchProfileWithoutEnvironment 1
 ./internal/cli ^(TestForkTriage|TestForkPackagedIdentity|TestForkStartMissingInstallDoesNotAcquire|TestForkContainerInstallCheckMatchesMissingInstallError|TestForkLinuxAppImagePath|TestForkNonDarwinScanLocations|TestForkMarkerIdentityOnEveryPlatform|TestForkStartLocalDistributionNotice) 8
 ./internal/daemon ^TestPublishRemoteHost 1
+./internal/daemon ^TestForkRemoteHostPublisher 2
 ./internal/daemon ^(TestOptOut|TestForkDefaultPolicy) 5
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1

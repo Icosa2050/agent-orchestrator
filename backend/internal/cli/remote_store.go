@@ -51,6 +51,11 @@ func validRemoteName(name string) error {
 	if !remoteNamePattern.MatchString(name) {
 		return usageError{fmt.Errorf("invalid remote name %q: use letters, digits, '.', '_' or '-' (max 63)", name)}
 	}
+	// Upstream #9818 reads --host cloud as Orchestrator Cloud; the fork keeps
+	// the name reserved so a saved remote can never be mistaken for it.
+	if strings.EqualFold(name, forkReservedCloudHost) {
+		return usageError{fmt.Errorf("invalid remote name %q: %q is reserved", name, forkReservedCloudHost)}
+	}
 	return nil
 }
 

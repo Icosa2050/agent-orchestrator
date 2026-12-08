@@ -29,10 +29,16 @@ import (
 // installed agents, so it is generous.
 const defaultServeReadyTimeout = 2 * time.Minute
 
-// servePostHogKey is the public PostHog project key the desktop app stamps on
-// the daemons it starts. Keep it equal to DEFAULT_POSTHOG_PROJECT_KEY in
-// frontend/src/shared/posthog-config.ts (serve_test.go checks this).
-const servePostHogKey = "phc_uXAqS8nokL2QLSGBZSEMHTUNVXsFeXu3SrcWG7fjEyVH"
+// servePostHogKey stays empty in source and is injected by release builds.
+// The desktop source default is also empty (serve_test.go checks this).
+var servePostHogKey = ""
+
+// officialBuild is stamped only by release tooling.
+var officialBuild = ""
+
+func init() {
+	telemetryadapter.OfficialBuild = officialBuild == "true"
+}
 
 // serveStatus values are part of the `ao serve --json` contract.
 const (
@@ -187,10 +193,14 @@ func (c *commandContext) serve(ctx context.Context, out, errOut io.Writer, opts 
 // stopLosingChild kills a started daemon that lost a concurrent start and
 // waits briefly for it to exit, so it cannot become a second daemon later.
 func stopLosingChild(child startedProcess, done <-chan struct{}) {
+	// Fork: serve race fix (FORK.md, sync 2026-12-07 pass 2). The exit is
+	// forwarded by a goroutine, so a child that has already exited can still
+	// look alive for a moment after the winner is seen ready; wait briefly
+	// for that notice before killing.
 	select {
 	case <-done:
 		return // already gone
-	default:
+	case <-time.After(loserExitGrace):
 	}
 	if child.Kill == nil {
 		return
@@ -201,6 +211,9 @@ func stopLosingChild(child startedProcess, done <-chan struct{}) {
 	case <-time.After(5 * time.Second):
 	}
 }
+
+// loserExitGrace bounds the wait for an already-seen exit to be forwarded.
+const loserExitGrace = 100 * time.Millisecond
 
 // existingDaemon returns the daemon that already serves this data dir, or
 // nil when one must be started. A second daemon on the same data dir would
@@ -718,7 +731,7 @@ func serveEnv(base []string, port int, optedOut bool, version string) []string {
 	remote := "posthog"
 	// Unreleased builds never export, matching the app's dev builds, so a dev
 	// loop or CI run does not count as an install.
-	if optedOut || doNotTrack(env["DO_NOT_TRACK"]) || version == "" || version == "dev" {
+	if optedOut || doNotTrack(env["DO_NOT_TRACK"]) || version == "" || version == "dev" || strings.TrimSpace(servePostHogKey) == "" || telemetryadapter.RemoteEnvironmentSuppressed() {
 		remote = "off"
 	}
 	if optedOut || doNotTrack(env["DO_NOT_TRACK"]) {

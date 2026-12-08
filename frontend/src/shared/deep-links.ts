@@ -34,8 +34,26 @@ export function isSessionDeepLink(raw: string): boolean {
 export function normalizeSessionDeepLink(raw: string): string | null {
 	if (!isSessionDeepLink(raw)) return null;
 	const url = new URL(raw);
-	url.search = "";
+	// Fork: fleet seam (FORK.md, M6). Keep only a well-formed ?host= (the
+	// machine that made the link): the shell resolves the session on that
+	// machine only and strips it before the in-app parser runs.
+	const host = sessionDeepLinkHost(raw);
+	url.search = host ? `?host=${encodeURIComponent(host)}` : "";
 	url.hash = "";
 	url.pathname = url.pathname.replace(/\/+$/, "") || "/";
 	return url.toString();
+}
+
+// Fork: fleet seam (FORK.md, M6). The ?host= a session link carries: the
+// daemon host id of the machine that made it (forkSessionLinkURL). Undefined
+// when absent or not a plain host id.
+export function sessionDeepLinkHost(raw: string): string | undefined {
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		return undefined;
+	}
+	const host = url.searchParams.get("host")?.trim() ?? "";
+	return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(host) ? host : undefined;
 }
