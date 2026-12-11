@@ -22271,6 +22271,11 @@ components:
           type: string
         label:
           type: string
+        readAt:
+          format: date-time
+          type:
+          - "null"
+          - string
         resetsAt:
           format: date-time
           type:

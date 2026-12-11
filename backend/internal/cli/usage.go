@@ -20,6 +20,7 @@ type usageLimitWindow struct {
 	UsedPercent     float64    `json:"usedPercent"`
 	ResetsAt        *time.Time `json:"resetsAt,omitempty"`
 	DurationMinutes int        `json:"durationMinutes,omitempty"`
+	ReadAt          *time.Time `json:"readAt,omitempty"` // Fork: usage seam (FORK.md)
 }
 
 type usageLimitAccount struct {
@@ -342,7 +343,7 @@ func writeUsageLimits(out io.Writer, accounts []usageLimitAccount) error {
 				resets = w.ResetsAt.Local().Format("Mon 02 Jan 15:04")
 			}
 			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%.0f%%\t%s\t%s\n", name, dash(account.Plan), dash(w.Label), w.UsedPercent, resets,
-				account.Limits.FetchedAt.Local().Format("15:04"))
+				forkLimitRead(w, account.Limits.FetchedAt, time.Now()))
 		}
 	}
 	return tw.Flush()

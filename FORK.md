@@ -165,11 +165,25 @@ counts them together with the fleet seam markers.
 | `providers` added to the `ao usage` tree | `backend/internal/cli/usage.go` | `providers status` is remote read-only; `providers enable\|disable` write and stay local |
 | one call each into `writeForkUsageLimits` / `writeForkFleetUsageLimits` for the current `ao usage limits` mode | `backend/internal/cli/usage.go` | provider rows, DeepSeek hint, `--json` keys `providersSchema`/`providers` |
 | `ao usage providers`, `providers status`, `enable`, `disable` listed as user commands | `backend/internal/telemetrymeta/cli.go` | CLI command classification |
+| `claudelimits.Host.Launched(...)` after the launch environment is built | `backend/internal/adapters/chatdriver/claudeacp/driver.go` | token-login limits: whether this session runs on the daemon's own `CLAUDE_CODE_OAUTH_TOKEN` |
+| `observeHostLimits(...)` after `trackClaudeRateLimit` | `backend/internal/adapters/chatdriver/acp/client.go` | token-login limits: the windows of each Claude rate-limit event, by kind |
+| `withSessionLimits(ctx, view)` as `List` adds a view | `backend/internal/service/agentaccounts/service.go` | token-login limits: fills the "This computer" Claude row that reports no email and no windows |
+| `ReadAt` on a limit window (API `readAt`) and the READ cell | `backend/internal/domain/agent_account.go`, `backend/internal/cli/usage.go` | when the reply that carried the window arrived |
 
 The routes sit under `/api/v1/usage/fork/` (not `/api/v1/fork/usage/` as the
 design sketched) so the LAN listener's device-credential gate for
 `/api/v1/usage` covers them. Prices are computed at read time; nothing is
 stored in SQLite and no upstream pricing, DTO, OpenAPI or migration changes.
+
+**Token-login limits** (`backend/internal/claudelimits`, plus
+`fork_session_limits.go` in `adapters/agentaccount`, `adapters/chatdriver/acp`
+and `service/agentaccounts`): a `CLAUDE_CODE_OAUTH_TOKEN` login cannot read its
+limits, so its row shows what the host's chat sessions on that token last
+reported. In memory only, so a daemon restart clears it: after one the token may
+differ, and telling would mean storing it. Chat agents that outlived the restart
+add nothing until relaunched. The text `ao usage limits` row stays
+`claude device-claude - Weekly NN%`: the dispatch wrappers split it on spaces,
+so the account's name is in `--json` only.
 
 PR B adds `backend/internal/forkusage/reportext` (read-time DeepSeek report
 extension: per-event window basis, pricing by price version, route and

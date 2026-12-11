@@ -7389,6 +7389,8 @@ export interface components {
             id: string;
             label: string;
             /** Format: date-time */
+            readAt?: null | string;
+            /** Format: date-time */
             resetsAt?: null | string;
             /** Format: double */
             usedPercent: number;
