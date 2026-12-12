@@ -65,14 +65,14 @@ export function UsageFleetLimits({ rows, hosts, showHosts, now }: { rows: readon
 						<TableRow className="hover:bg-transparent">
 							<TableHead className="ps-0 font-normal text-muted-foreground">{t("usage.fleet.column.provider")}</TableHead>
 							<TableHead className="font-normal text-muted-foreground">{t("usage.fleet.column.account")}</TableHead>
+							{showHosts ? <TableHead className="font-normal text-muted-foreground">{t("usage.fleet.column.hosts")}</TableHead> : null}
 							<TableHead className="font-normal text-muted-foreground">{t("usage.fleet.column.plan")}</TableHead>
 							<TableHead className="font-normal text-muted-foreground">{t("usage.fleet.column.window")}</TableHead>
 							<TableHead className="text-end font-normal text-muted-foreground">{t("usage.fleet.column.used")}</TableHead>
 							<TableHead className="text-end font-normal text-muted-foreground">{t("usage.fleet.column.left")}</TableHead>
 							<TableHead className="text-end font-normal text-muted-foreground">{t("usage.fleet.column.resetsIn")}</TableHead>
 							<TableHead className="font-normal text-muted-foreground">{t("usage.fleet.column.resetsAt")}</TableHead>
-							<TableHead className="font-normal text-muted-foreground">{t("usage.fleet.column.read")}</TableHead>
-							{showHosts ? <TableHead className="pe-0 font-normal text-muted-foreground">{t("usage.fleet.column.hosts")}</TableHead> : null}
+							<TableHead className="pe-0 font-normal text-muted-foreground">{t("usage.fleet.column.read")}</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
@@ -92,6 +92,11 @@ export function UsageFleetLimits({ rows, hosts, showHosts, now }: { rows: readon
 										<span className="block truncate text-foreground">{row.email ?? agentAccountName(row.account, t)}</span>
 										{problem ? <span className="block truncate text-xs text-muted-foreground">{problem}</span> : null}
 									</TableCell>
+									{showHosts ? (
+										<TableCell className="whitespace-normal text-muted-foreground" data-fleet-hosts="true">
+											{row.hosts.map((host) => <span key={host.hostId} className="block whitespace-nowrap">{hostName(host)}</span>)}
+										</TableCell>
+									) : null}
 									<TableCell className="text-muted-foreground">{plan ?? "—"}</TableCell>
 									<TableCell>{row.window ? windowName(row.window) : <span className="text-muted-foreground">{t("usage.limits.noWindows")}</span>}</TableCell>
 									<TableCell className="text-end tabular-nums">
@@ -106,18 +111,13 @@ export function UsageFleetLimits({ rows, hosts, showHosts, now }: { rows: readon
 									<TableCell className="tabular-nums text-muted-foreground">
 										{row.resetsAt && !row.resetPassed ? <time dateTime={row.resetsAt}>{instant.format(new Date(row.resetsAt))}</time> : "—"}
 									</TableCell>
-									<TableCell className="tabular-nums text-muted-foreground">
+									<TableCell className="pe-0 tabular-nums text-muted-foreground">
 										{row.readAt ? (
 											<time dateTime={row.readAt} title={absolute.format(new Date(row.readAt))}>
 												{showHosts && row.readOn ? t("usage.fleet.readOn", { age: age(row.readAt), host: hostName(row.readOn) }) : age(row.readAt)}
 											</time>
 										) : "—"}
 									</TableCell>
-									{showHosts ? (
-										<TableCell className="pe-0 whitespace-normal text-muted-foreground" data-fleet-hosts="true">
-											{row.hosts.map((host) => <span key={host.hostId} className="block whitespace-nowrap">{hostName(host)}</span>)}
-										</TableCell>
-									) : null}
 								</TableRow>
 							);
 						})}

@@ -143,8 +143,10 @@ export function buildFleetLimitRows(hosts: readonly FleetHostInput[], now: Date)
 			}
 			for (const window of account.limits?.windows ?? []) {
 				const slot = entry.windows.get(window.id) ?? { label: window.label, durationMinutes: window.durationMinutes, reading: null };
-				const reading: Reading = { usedPercent: window.usedPercent, resetsAt: window.resetsAt ?? null, readAt: fetchedAt ?? "", host: ref, fromAccounts: true };
-				if (fetchedAt && newer(slot.reading, reading)) slot.reading = reading;
+				// A window a session's reply reported carries its own time.
+				const readAt = window.readAt ?? fetchedAt;
+				const reading: Reading = { usedPercent: window.usedPercent, resetsAt: window.resetsAt ?? null, readAt: readAt ?? "", host: ref, fromAccounts: true };
+				if (readAt && newer(slot.reading, reading)) slot.reading = reading;
 				entry.windows.set(window.id, slot);
 			}
 		}
@@ -153,6 +155,8 @@ export function buildFleetLimitRows(hosts: readonly FleetHostInput[], now: Date)
 			const accountKey = keyById.get(login.accountId);
 			const entry = accountKey ? merged.get(accountKey) : undefined;
 			if (!entry) continue;
+			// A Claude token login names no email, so history that does is an earlier login's.
+			if (login.email && !entry.email && entry.provider === "claude" && entry.account.signedIn) continue;
 			for (const span of login.windows) {
 				const last = span.points?.at(-1);
 				const reading: Reading = { usedPercent: last?.usedPercent ?? span.peakUsedPercent, resetsAt: span.resetsAt, readAt: last?.at ?? span.lastReadAt, host: ref, fromAccounts: false };

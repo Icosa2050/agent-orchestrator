@@ -36,6 +36,20 @@ describe("buildFleetLimitRows", () => {
 		expect(rows.map((row) => row.email)).toEqual(["me@example.com"]);
 	});
 
+	it("shows a token login's session readings at their own time, not an earlier login's history", () => {
+		const span = { windowId: "five_hour", label: "Session (5h)", firstReadAt: ago(600), lastReadAt: ago(1), peakUsedPercent: 77, readings: 1, resetsAt: ahead(2), state: "open" as const };
+		const rows = buildFleetLimitRows([{
+			hostId: "studio", label: "Studio", state: ok,
+			accounts: [account({ id: "device-claude", device: true, name: "markus (Studio token)", limits: { fetchedAt: ago(3), windows: [
+				{ id: "seven_day", label: "Weekly", usedPercent: 58, resetsAt: ahead(48), durationMinutes: 10080, readAt: ago(3) },
+				{ id: "seven_day_opus", label: "Weekly · Opus", usedPercent: 90, resetsAt: ahead(48), durationMinutes: 10080, readAt: ago(300) },
+			] } })],
+			logins: [{ accountId: "device-claude", provider: "claude", email: "old@example.com", windows: [span] }],
+		}], now);
+		expect(rows.map((row) => [row.window?.kind, row.window?.model, row.usedPercent, row.readAt])).toEqual([["weekly", null, 58, ago(3)], ["weekly-model", "Opus", 90, ago(300)]]);
+		expect(rows[0]).toMatchObject({ email: null, account: { name: "markus (Studio token)" } });
+	});
+
 	it("takes a newer limit-history reading for an account the host lists", () => {
 		const rows = buildFleetLimitRows([{
 			hostId: "local", state: ok,

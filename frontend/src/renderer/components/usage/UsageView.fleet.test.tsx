@@ -123,23 +123,24 @@ describe("UsageView fleet limits", () => {
 		expect(claude.map((row) => row.getAttribute("data-fleet-window"))).toEqual(["five_hour", "seven_day", "model:Fable"]);
 		const [fiveHour, weekly, fable] = claude.map(cells);
 		// The freshest reading wins: A's 31 %, not B's 12 %.
-		expect(weekly.slice(0, 5)).toEqual(["Claude Code", "icosa2050@gmail.com", "Max", "Weekly", "31%"]);
-		expect(weekly.slice(5, 7)).toEqual(["69%", "2d 2h"]);
-		expect(weekly[8]).toBe("2 minutes ago · MacStudio");
+		expect(within(table).getAllByRole("columnheader").slice(0, 4).map((head) => head.textContent)).toEqual(["Provider", "Account", "Hosts", "Plan"]);
+		expect(weekly.slice(0, 6)).toEqual(["Claude Code", "icosa2050@gmail.com", "MacStudiomac-mini", "Max", "Weekly", "31%"]);
+		expect(weekly.slice(6, 8)).toEqual(["69%", "2d 2h"]);
+		expect(weekly[9]).toBe("2 minutes ago · MacStudio");
 		expect(hostLines(claude[1])).toEqual(["MacStudio", "mac-mini"]);
 		expect(within(claude[1]).getByText((_, element) => element?.tagName === "TIME" && element.getAttribute("dateTime") === WEEKLY_RESET)).toBeInTheDocument();
-		expect(fable[3]).toBe("Weekly · Fable");
-		expect(fable[4]).toBe("55%");
+		expect(fable[4]).toBe("Weekly · Fable");
+		expect(fable[5]).toBe("55%");
 		// B's 5h reading has reset: no stale level.
-		expect(fiveHour[3]).toBe("5h");
-		expect(fiveHour[4]).toBe("Reset · awaiting reading");
-		expect(fiveHour.slice(5, 9)).toEqual(["—", "—", "—", "50 minutes ago · mac-mini"]);
+		expect(fiveHour[4]).toBe("5h");
+		expect(fiveHour[5]).toBe("Reset · awaiting reading");
+		expect(fiveHour.slice(6, 10)).toEqual(["—", "—", "—", "50 minutes ago · mac-mini"]);
 	});
 
 	it("names the Codex plan instead of its raw id", async () => {
 		const { table } = await openLimits();
 		const codex = rowsOf(table).find((row) => row.getAttribute("data-fleet-account")?.startsWith("codex\0"));
-		expect(cells(codex!)[2]).toBe("Pro Max");
+		expect(cells(codex!)[3]).toBe("Pro Max");
 	});
 
 	it("shows hosts that cannot answer as plain status text", async () => {
@@ -207,7 +208,7 @@ describe("UsageView fleet limits", () => {
 		}]} /></QueryClientProvider>);
 		const row = screen.getAllByRole("row")[1];
 		expect(hostLines(row)).toEqual(["This computer", "MacStudio", "mac-mini m6", "host-x"]);
-		expect(cells(row).slice(4, 7)).toEqual(["25%", "75%", "3h 0m"]);
+		expect(cells(row).slice(5, 8)).toEqual(["25%", "75%", "3h 0m"]);
 		const read = within(row).getByText("just now · MacStudio");
 		expect(read.getAttribute("dateTime")).toBe(readAt);
 		expect(read.getAttribute("title")).toBeTruthy();

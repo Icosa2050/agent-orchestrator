@@ -179,7 +179,10 @@ type AgentAccountLimitWindow struct {
 	UsedPercent     float64    `json:"usedPercent" minimum:"0" maximum:"100"`
 	ResetsAt        *time.Time `json:"resetsAt,omitempty"`
 	DurationMinutes int        `json:"durationMinutes,omitempty" minimum:"0"`
-	Scope           string     `json:"-"`
+	// Fork: usage seam (FORK.md): when a session's reply reported this window;
+	// nil for a window read with the account's other limits.
+	ReadAt *time.Time `json:"readAt,omitempty"`
+	Scope  string     `json:"-"`
 }
 
 // AgentLimitReading is one limit window's value as read at one moment.

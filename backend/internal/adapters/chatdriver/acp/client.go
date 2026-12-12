@@ -1107,6 +1107,7 @@ func (c *conversation) processUpdateFrom(params acpsdk.SessionNotification, even
 			emit(ports.ChatEvent{Kind: ports.ChatEventRateLimits, RateLimits: limits})
 		}
 		c.trackClaudeRateLimit(update.UsageUpdate.Meta, time.Now())
+		c.observeHostLimits(update.UsageUpdate.Meta) // Fork: usage seam (FORK.md)
 	}
 	return nil
 }

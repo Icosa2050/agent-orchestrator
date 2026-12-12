@@ -355,7 +355,7 @@ func (s *Service) List(ctx context.Context, refresh bool) ([]AccountView, error)
 				view.Account.Plan = r.identity.Plan
 			}
 		}
-		views = append(views, view)
+		views = append(views, s.withSessionLimits(ctx, view)) // Fork: usage seam (FORK.md)
 	}
 	markSameLogin(views)
 	return views, nil
