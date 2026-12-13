@@ -4912,7 +4912,7 @@
 	"remote.reconnectingTerminal": "リモートターミナルに再接続中…",
 	"remote.openTerminalFailed": "リモートターミナルを開けませんでした。",
 	"remote.connectionDescription": "別のマシンで動作する AO に接続します。信頼できるプライベートネットワークを使用してください。",
-	"remote.aoCloud": "AO Cloud",
+	"remote.aoCloud": "Orchestrator Cloud",
 	"remote.signInDescription": "アカウントなしでホストを手動追加できます。AOアカウントにリンクされたホストを検出する場合は、サインインしてください。",
 	"remote.enable": "リモートホストに接続",
 	"remote.enableDescription": "他のマシンのプロジェクトとセッションをこのマシンに表示します。",

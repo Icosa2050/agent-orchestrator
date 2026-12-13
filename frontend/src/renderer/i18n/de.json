@@ -4912,7 +4912,7 @@
 	"remote.reconnectingTerminal": "Verbindung zum Remote-Terminal wird wiederhergestellt…",
 	"remote.openTerminalFailed": "Das Remote-Terminal konnte nicht geöffnet werden.",
 	"remote.connectionDescription": "Mit AO auf einem anderen Computer verbinden. Verwenden Sie ein vertrauenswürdiges privates Netzwerk.",
-	"remote.aoCloud": "AO Cloud",
+	"remote.aoCloud": "Orchestrator Cloud",
 	"remote.signInDescription": "Fügen Sie Hosts manuell ohne Konto hinzu. Melden Sie sich optional an, um mit Ihrem AO-Konto verknüpfte Hosts zu finden.",
 	"remote.enable": "Mit Remote-Hosts verbinden",
 	"remote.enableDescription": "Zeigt Projekte und Sitzungen anderer Computer auf diesem Computer an.",

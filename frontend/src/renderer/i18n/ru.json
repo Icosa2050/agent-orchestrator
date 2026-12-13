@@ -5054,7 +5054,7 @@
 	"remote.reconnectingTerminal": "Повторное подключение к удалённому терминалу…",
 	"remote.openTerminalFailed": "Не удалось открыть удалённый терминал.",
 	"remote.connectionDescription": "Подключитесь к AO на другом компьютере. Используйте доверенную частную сеть или, при необходимости, туннель Cloudflare. Cloudflare может читать трафик, проходящий через туннель.",
-	"remote.aoCloud": "AO Cloud",
+	"remote.aoCloud": "Orchestrator Cloud",
 	"remote.signInDescription": "Добавляйте хосты вручную без аккаунта. При желании войдите, чтобы найти хосты, связанные с вашим аккаунтом AO.",
 	"remote.enable": "Подключаться к удалённым хостам",
 	"remote.enableDescription": "Показывать проекты и сессии других компьютеров на этом компьютере.",

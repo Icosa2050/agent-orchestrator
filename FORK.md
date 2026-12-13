@@ -775,6 +775,12 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   `accountLinked`, so the sidebar deletes an account host from Cloud and
   shows the "from your account" wording only for one; a manual pairing is only
   forgotten here (`RemoteHostsSection.test.tsx`, `remote-host-retry.spec.ts`).
+- **`remote.aoCloud` follows upstream again.** An earlier sync kept the
+  pre-#7685 "AO Cloud" text for this key, which sits next to the fork #14
+  `remote.signInDescription`. It is not a fork string: every locale now uses
+  upstream's "Orchestrator Cloud" (`SessionContextMenuItems.bots.test.tsx`).
+  When resolving i18n conflicts around fork #14, take only
+  `remote.signInDescription` from the fork side.
 - **`ao update` refuses (PR #67 review).** Upstream's `ao update` downloads
   OrchestratorInc's `install.sh` (or `setup-self-hosted.sh --upgrade` on a
   self-hosted host) and runs it, which would replace a fork host's release and

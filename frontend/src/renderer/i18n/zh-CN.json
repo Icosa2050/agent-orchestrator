@@ -4894,7 +4894,7 @@
 	"remote.reconnectingTerminal": "正在重新连接远程终端…",
 	"remote.openTerminalFailed": "无法打开远程终端。",
 	"remote.connectionDescription": "连接另一台机器上运行的 AO。请使用可信的专用网络。",
-	"remote.aoCloud": "AO Cloud",
+	"remote.aoCloud": "Orchestrator Cloud",
 	"remote.signInDescription": "无需账号即可手动添加主机。您也可以选择登录，以发现关联到 AO 账号的主机。",
 	"remote.enable": "连接远程主机",
 	"remote.enableDescription": "在本机显示其他机器上的项目和会话。",

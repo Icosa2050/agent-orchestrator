@@ -5047,7 +5047,7 @@
 	"remote.reconnectingTerminal": "Reconectando a la terminal remota…",
 	"remote.openTerminalFailed": "No se pudo abrir la terminal remota.",
 	"remote.connectionDescription": "Conéctate a AO en otro equipo. Usa una red privada de confianza.",
-	"remote.aoCloud": "AO Cloud",
+	"remote.aoCloud": "Orchestrator Cloud",
 	"remote.signInDescription": "Añade hosts manualmente sin una cuenta. Si lo deseas, inicia sesión para descubrir los hosts vinculados a tu cuenta de AO.",
 	"remote.enable": "Conectar con hosts remotos",
 	"remote.enableDescription": "Muestra en este equipo los proyectos y sesiones de otros equipos.",
