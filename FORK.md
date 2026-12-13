@@ -30,6 +30,7 @@ are no blind syncs.
 | Telemetry opt-out: the `telemetry_opt_out` marker file next to the install id must keep stopping export: daemon and renderer PostHog, usage/session telemetry, and daemon and Electron Sentry, whatever `telemetry_policy.json` says. | `backend/internal/adapters/telemetry/optout.go`, `identity.go`, `backend/internal/daemon/fork_sentry_optout.go`, `frontend/src/main/telemetry-identity.ts`, `frontend/src/main/sentry-main.ts` | `TestOptOut*` in `./internal/adapters/telemetry` and `./internal/daemon`, `telemetry-identity.test.ts`, `sentry-main.test.ts` |
 | Sessions and worktrees are kept by default. Upstream #7440 added a daemon pass that deletes archived sessions after `session_retention_days`; the default must stay 0 (keep), and the cleanup reconcile must never remove a worktree the user did not accept for cleanup. | `backend/internal/storage/sqlite/migrations/20261030182857237_session_retention.sql`, `backend/internal/service/session/service.go` (`DeleteExpired`), `backend/internal/session_manager/workspace_cleanup.go` | `TestForkSessionRetentionDefaultsToKeep` in `./internal/storage/sqlite/store`, `TestDeleteExpired*` in `./internal/service/session` |
 | Sentry DSNs stay empty in dev builds. Production defaults may only be used when `isDev` is false, and `AO_SENTRY_DSN=""` / `AO_ELECTRON_SENTRY_DSN=""` must keep disabling them. | `frontend/src/shared/sentry-config.ts`, `frontend/src/main/sentry-main.ts`, `frontend/src/main.ts`, `backend/internal/config/config.go`, `backend/internal/observe/sentryobs/` | `sentry-config.test.ts`, `sentry-main.test.ts` |
+| Moving sessions and projects between computers is **off** (upstream #11233 and project move; see "Move disabled"). Every entry point refuses with `MOVE_DISABLED_IN_FORK` before any transfer row, archive or worktree change: the daemon routes that prepare, send, receive, commit or start a move, `ao session move` / `ao project move`, and the desktop `remotes:startMove` IPC; the desktop offers no host or project move targets. | `backend/internal/forkmove/`, `backend/internal/httpd/fork_move_disabled.go`, `router.go`, `backend/internal/cli/fork_move_disabled.go`, `session_move.go`, `project_move.go`, `frontend/src/shared/fork-move.ts`, `frontend/src/main/remotes-main.ts`, `frontend/src/renderer/hooks/useMoveSession.ts` | `TestForkMoveDisabled*` in `./internal/httpd` and `./internal/cli`, `fork-move-disabled.test.ts`, `fork-move-disabled-targets.test.tsx` |
 
 The upstream desktop minimum-version check must not run on fork startup. Its
 remote policy can otherwise force a local app to quit. `fork-version-floor.test.ts`
@@ -719,6 +720,63 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   login/hosts/cloud files, `prompt.go`, the onboarding guide, the session link
   in `controllers/sessions.go` and `forge.config.ts`.
 
+## Move disabled
+
+Upstream's session move between computers (#11233) and project move are
+**turned off** in the fork (owner decision on the PR #67 review, 2026-12-13).
+The fork does not patch upstream's move code: `gitworktree/workspace.go`,
+`gitworktree/transfer.go`, `session_manager/transfer.go`,
+`service/session/host_move.go` and `service/session/project_move.go` stay
+byte-identical to upstream (the earlier assume-unchanged fix `163462abf3` was
+reverted). The findings are to be reported upstream:
+
+- A move can lose work: edits to `--skip-worktree` or assume-unchanged files,
+  and new files hidden by `status.showUntrackedFiles=no`, are not sent, and
+  the source worktree is removed.
+- Replaying a failed cleanup force-removes the worktree, including the ignored
+  files the backup step was meant to save; a late cancel can delete
+  `cleanup.json` (or another session's pending archive) when the store
+  deleted no row.
+- A retry after a lost destination reply can run the session on both
+  computers (`TRANSFER_PENDING` rollback resumes the source unconfirmed).
+- Cancelling races the switch to "moving", so a cancelled move can go ahead.
+- Project move counts a session whose source commit failed as moved, and hands
+  issue intake to a destination project without checking its repository.
+- The bundle excludes commits found on any remote (`--remotes`), which a fresh
+  destination clone of `origin` cannot fetch.
+- The desktop passes a saved address without a scheme (`192.0.2.1:3011`) to the
+  daemon's identity check.
+
+What refuses, with `MOVE_DISABLED_IN_FORK` and "Moving sessions between
+computers is turned off in this build until upstream fixes known data-loss
+issues" (`Fork: move disabled` markers, counted by the guard):
+
+- Daemon (`httpd/fork_move_disabled.go`, mounted in `router.go` after the
+  access gate, so loopback and the LAN listener both refuse; 403):
+  `POST sessions/{id}/transfer/prepare`, `GET sessions/{id}/transfer/{t}/archive`,
+  `PUT sessions/transfer/{t}/archive`, `POST sessions/transfer/receive`,
+  `POST sessions/{id}/transfer/commit`, `POST sessions/{id}/move`,
+  `POST sessions/{id}/move-request` (the agent's ask to move) and
+  `POST projects/{id}/move`. Reads of move state and the cancel routes stay
+  open, so an old or stuck move can be seen and cancelled.
+- CLI: `ao session move` / `ao project move` exit 5 before resolving a host;
+  `--status` and `--cancel` still work.
+- Desktop: `remotes:startMove` returns the 403 shape without calling the
+  daemon, and `useMoveTargets` offers no targets, so the session menu's
+  computers, the sidebar's Move project menu and the move banner's targets
+  are hidden.
+
+Not covered: the older Orchestrator Cloud move (`controllers/session_moves.go`,
+export/import, unchanged by this sync and Cloud-only) is not part of the
+switch.
+
+To turn moving back on: set `forkmove.Enabled` (`backend/internal/forkmove`)
+and `FORK_MOVE_ENABLED` (`frontend/src/shared/fork-move.ts`) to true, then
+update the guard tests (`TestForkMoveDisabled*`, `fork-move-disabled*.test.*`)
+and this section. Upstream's own move tests keep running meanwhile: the CLI
+ones through a test-only bypass, `remotes-main.test.ts` with the switch mocked
+on.
+
 ## Sync 2026-12-13 additions
 
 Pass 1 merges upstream `9a56cfeaa9` (#10819, merge `072bf9ae8f`, 19
@@ -757,10 +815,8 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   accepts the shared pairing password, as upstream; it is not device-grade.
 - **`ao session move` / `ao project move` from the CLI** resolve the target
   through `resolveHost` (`cli/client.go`), which reads only the account
-  login's hosts. Signed out (always, in the fork) they fail with "not signed
-  in" before any request, so the CLI cannot move to a manually paired remote.
-  The desktop move (`remotes:startMove`) uses saved remotes and works. Not
-  built; a fork follow-up if wanted.
+  login's hosts, so even with moving on they could not reach a manually
+  paired remote. Moving is off in the fork for now (see "Move disabled").
 - **Upstream tests adapted to fork rules (sync CI).** Kimi accepts bypass
   through its session modes, so `TestFailureOriginStack` uses accept-edits.
   Helper-error consent needs a schema-3 policy (`TestHelperRecords...` also

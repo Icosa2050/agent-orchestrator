@@ -66,6 +66,10 @@ backend/internal/cli/remote_test.go
 backend/internal/cli/remote_devices
 backend/internal/cli/update
 backend/internal/cli/fork_update
+backend/internal/forkmove/
+backend/internal/httpd/fork_move_disabled
+backend/internal/cli/fork_move_disabled
+frontend/src/shared/fork-move
 frontend/src/shared/cli-link
 frontend/src/main/session-deep-link
 backend/internal/daemon/remote_host_directory
@@ -270,9 +274,10 @@ scan_lines "+" "" "$secrets" |
 # (and every "Fork: report seam" line, FORK.md "Sync 2026-11-29 additions")
 # (and every "Fork: retention seam" line, FORK.md "Provider event retention")
 # (and every "Fork: auth seam" line, FORK.md "Sync 2026-12-07 additions")
+# (and every "Fork: move disabled" line, FORK.md "Move disabled")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: (fleet|usage|report|disk|retention|auth|telemetry|update) seam'
+seam_marker='Fork: ((fleet|usage|report|disk|retention|auth|telemetry|update) seam|move disabled)'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }

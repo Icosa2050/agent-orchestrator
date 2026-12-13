@@ -73,6 +73,16 @@ g commit -qam "drop auth seam"
 run "$authfork..authseam" >/dev/null
 grep -A3 "### $section" "$repo.out" | grep -q 'auth.go: 1 -> 0 markers' || fail "dropped auth seam not reported: $(cat "$repo.out")"
 
+# Dropping a "Fork: move disabled" marker is flagged like the seams.
+g checkout -q -b moveseam "$fork"
+printf 'package httpd\n\n// Fork: move disabled (FORK.md).\nfunc gate() {}\n' >"$repo/backend/internal/httpd/move.go"
+g add -A && g commit -qm "move seam"
+movefork=$(g rev-parse HEAD)
+printf 'package httpd\n\nfunc gate() {}\n' >"$repo/backend/internal/httpd/move.go"
+g commit -qam "drop move seam"
+run "$movefork..moveseam" >/dev/null
+grep -A3 "### $section" "$repo.out" | grep -q 'move.go: 1 -> 0 markers' || fail "dropped move-disabled marker not reported: $(cat "$repo.out")"
+
 # Upstream-domain literals and LAN dispatch / credential-kind lines are flagged;
 # the same lines in a test file are not.
 g checkout -q -b domains "$upstream"

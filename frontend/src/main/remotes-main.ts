@@ -9,6 +9,7 @@ import type { RemoteRegistry } from "./remote-registry";
 import { ACCOUNT_TOKEN, DEVICE_TOKEN_PREFIX, addRemote, completeDeviceStops, forgetRevoked, pendingDeviceStops, holdsAccountToken, holdsPairingPassword, readRemotes, updateRemote, type RemoteChanges, type RemoteEntry } from "./remotes-store";
 import { captureMainError, ExpectedIpcError } from "./main-error-capture";
 import { isUnreachableFetchError } from "./network-unreachable";
+import { FORK_MOVE_ENABLED, forkMoveRefusal } from "../shared/fork-move";
 
 // An isolated desktop run must not read or write the real user's credentials.
 // Without an override, keep the existing ~/.ao location.
@@ -554,6 +555,7 @@ export function registerRemotesIpc(
 	});
 	ipcMain.handle("remotes:setLend", (_event, hostId: string, kind: LendKind, on: boolean) => ordered(() => setLend(hostId, kind, on === true)));
 	ipcMain.handle("remotes:startMove", async (_event, hostId: string, sessionId: string, input: { projectId?: unknown; transferId?: unknown; stopTurn?: unknown }) => {
+		if (!FORK_MOVE_ENABLED) return forkMoveRefusal(); // Fork: move disabled (FORK.md).
 		const entry = (await owned()).find((saved) => saved.hostId === hostId);
 		if (!entry?.hostId) throw new ExpectedIpcError("That computer is not one of your remote hosts.");
 		if (!entry.password) throw new ExpectedIpcError(`Connect to ${entry.label} again before moving a session to it.`);

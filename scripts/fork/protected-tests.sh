@@ -60,6 +60,8 @@ src/main/linux-url-handler.test.ts 24
 src/renderer/lib/remote-host-removal.test.ts 9
 src/main/session-deep-link.test.ts 31
 src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
+src/main/fork-move-disabled.test.ts 2
+src/renderer/hooks/fork-move-disabled-targets.test.tsx 2
 '
 
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
@@ -110,6 +112,8 @@ backend_tests='
 ./internal/session_manager ^TestForkKeepSessionsOnMerge 2
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
 ./internal/cli ^TestForkUpdate 2
+./internal/httpd ^TestForkMoveDisabled 3
+./internal/cli ^TestForkMoveDisabled 2
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }

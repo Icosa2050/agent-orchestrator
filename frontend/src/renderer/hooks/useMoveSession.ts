@@ -10,6 +10,7 @@ import { cancelMove, commitMove, resumeSource, type MoveInput, type MoveResult }
 import { sessionNavigateTarget } from "../lib/navigate-to-session";
 import { projectsWithRepo } from "../lib/repo-hosts";
 import { useUiStore } from "../stores/ui-store";
+import { FORK_MOVE_ENABLED } from "../../shared/fork-move";
 import { isOrchestratorSession, sessionIsActive, type WorkspaceSession, type WorkspaceSummary } from "../types/workspace";
 import { toWorkspaceSession, useRemoteWorkspaces, useWorkspaceQuery, workspaceQueryKeyForHost } from "./useWorkspaceQuery";
 
@@ -22,7 +23,8 @@ export function useMoveTargets(session: { hostId?: string; workspaceId: string }
 	const remoteQuery = useRemoteWorkspaces(options);
 	const local = localQuery.data ?? [];
 	const remote = (remoteQuery.data ?? []).filter((workspace) => workspace.hostId && !remoteQuery.failedHostIds.includes(workspace.hostId));
-	if (!session) return { targets: [] };
+	// Fork: move disabled (FORK.md): no host or project move targets while moving is off.
+	if (!session || !FORK_MOVE_ENABLED) return { targets: [] };
 	const sourceHost = session.hostId ?? LOCAL_HOST;
 	const workspaces = sourceHost === LOCAL_HOST ? local : remote.filter((workspace) => workspace.hostId === sourceHost);
 	const repoKey = workspaces.find((workspace) => workspace.id === session.workspaceId)?.repoKey;

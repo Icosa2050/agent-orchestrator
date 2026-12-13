@@ -14,6 +14,10 @@ import { ExpectedIpcError, installIpcErrorCapture, resetMainErrorCaptureForTests
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 
 // ipcMain stand-in: records what was registered and lets a test invoke it.
+// Fork: move disabled (FORK.md). Upstream's startMove test below keeps testing
+// upstream's IPC; fork-move-disabled.test.ts tests the fork's refusal.
+vi.mock("../shared/fork-move", async (importOriginal) => ({ ...(await importOriginal<typeof import("../shared/fork-move")>()), FORK_MOVE_ENABLED: true }));
+
 function fakeIpc() {
 	const handlers = new Map<string, Handler>();
 	return {

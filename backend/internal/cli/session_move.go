@@ -106,6 +106,9 @@ func newSessionMoveCommand(ctx *commandContext) *cobra.Command {
 }
 
 func (c *commandContext) moveSession(ctx context.Context, out io.Writer, id, to, project string, req startHostMoveRequest, noWait, asJSON bool) error {
+	if err := forkRefuseMove(); err != nil { // Fork: move disabled (FORK.md).
+		return err
+	}
 	dest, err := (&commandContext{deps: c.deps, host: to}).resolveHost(ctx, false)
 	if err != nil {
 		return err

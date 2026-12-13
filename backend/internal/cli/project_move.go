@@ -72,6 +72,9 @@ func newProjectMoveCommand(ctx *commandContext) *cobra.Command {
 }
 
 func (c *commandContext) moveProject(ctx context.Context, out io.Writer, project, to, toProject string, noWait, asJSON bool) error {
+	if err := forkRefuseMove(); err != nil { // Fork: move disabled (FORK.md).
+		return err
+	}
 	dest, err := (&commandContext{deps: c.deps, host: to}).resolveHost(ctx, false)
 	if err != nil {
 		return err
