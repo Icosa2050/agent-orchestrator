@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,7 @@ import (
 
 // Upstream's move tests (session_move_test.go) keep testing upstream's move
 // code; the fork guard below turns the bypass off to test the refusal.
-func init() { forkMoveTestBypass = true }
+func init() { forkmove.AllowInTests(true) }
 
 // Fork: move disabled (FORK.md, "Move disabled"). `ao session move` and
 // `ao project move` refuse with MOVE_DISABLED_IN_FORK and exit code 5 before
@@ -20,8 +21,8 @@ func TestForkMoveDisabledCLI(t *testing.T) {
 	if forkmove.Enabled {
 		t.Fatal("forkmove.Enabled is true: moving was turned back on; update FORK.md (Move disabled) and these guard tests")
 	}
-	forkMoveTestBypass = false
-	t.Cleanup(func() { forkMoveTestBypass = true })
+	forkmove.AllowInTests(false)
+	t.Cleanup(func() { forkmove.AllowInTests(true) })
 
 	for _, args := range [][]string{
 		{"session", "move", "web-1", "--to", "build box"},
@@ -46,23 +47,28 @@ func TestForkMoveDisabledCLI(t *testing.T) {
 	}
 }
 
-// Only this test file may turn the bypass on.
+// Only test files may turn the bypass on, and both CLI move commands keep
+// their refusal seam.
 func TestForkMoveDisabledBypassIsTestOnly(t *testing.T) {
-	files, err := filepath.Glob("*.go")
+	root := filepath.Join("..")
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.ToSlash(path) == "../forkmove/forkmove.go" {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(src), "AllowInTests(") {
+			t.Errorf("%s calls forkmove.AllowInTests; only test files may", path)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		src, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(src), "forkMoveTestBypass =") {
-			t.Fatalf("%s assigns forkMoveTestBypass; only fork_move_disabled_test.go may", f)
-		}
 	}
 	for _, f := range []string{"session_move.go", "project_move.go"} {
 		src, err := os.ReadFile(f)

@@ -34,7 +34,7 @@ func forkMoveDisabled(next http.Handler) http.Handler {
 		if path == "" {
 			path = r.URL.Path
 		}
-		if !forkmove.Enabled && forkIsGatedMoveRoute(r.Method, path) {
+		if !forkmove.Allowed() && forkIsGatedMoveRoute(r.Method, path) {
 			envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", forkmove.Code, forkmove.Message, nil)
 			return
 		}

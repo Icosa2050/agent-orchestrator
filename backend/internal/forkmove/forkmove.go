@@ -20,3 +20,16 @@ const Code = "MOVE_DISABLED_IN_FORK"
 
 // Message is the user-facing refusal for every move entry point.
 const Message = "Moving sessions between computers is turned off in this build until upstream fixes known data-loss issues"
+
+// testBypass lets upstream's own move tests keep exercising the move code
+// while moving is off. Only *_test.go files may turn it on (AllowInTests);
+// TestForkMoveDisabledBypassIsTestOnly checks that.
+var testBypass bool
+
+// AllowInTests turns the test-only bypass on or off. Production code must
+// never call it.
+func AllowInTests(on bool) { testBypass = on }
+
+// Allowed reports whether a move entry point may run: moving is on, or a test
+// of upstream's move code turned the bypass on.
+func Allowed() bool { return Enabled || testBypass }
