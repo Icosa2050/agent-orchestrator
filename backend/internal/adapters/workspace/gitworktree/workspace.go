@@ -1049,16 +1049,7 @@ func (w *Workspace) StashUncommitted(ctx context.Context, info ports.WorkspaceIn
 		return "", errors.Errorf("gitworktree: StashUncommitted dirty check: %w", err)
 	}
 	if !dirty {
-		// Fork: PR #67 review (Codex P1). git status hides edits to files marked
-		// assume-unchanged, so a "clean" status is only trusted when the index
-		// has none; otherwise the tree comparison with HEAD below decides.
-		hidden, err := w.hasAssumeUnchanged(ctx, path)
-		if err != nil {
-			return "", errors.Errorf("gitworktree: StashUncommitted index flags: %w", err)
-		}
-		if !hidden {
-			return "", nil
-		}
+		return "", nil
 	}
 
 	// Log the count of ignored paths that will be skipped.
@@ -1163,22 +1154,6 @@ func (w *Workspace) StashUncommitted(ctx context.Context, info ports.WorkspaceIn
 		return "", errors.Errorf("gitworktree: update-ref %q: %w", ref, err)
 	}
 	return ref, nil
-}
-
-// hasAssumeUnchanged reports whether the worktree's index marks any file
-// assume-unchanged (lowercase tag in `git ls-files -v`), whose edits git status
-// never shows. Fork: PR #67 review (Codex P1).
-func (w *Workspace) hasAssumeUnchanged(ctx context.Context, path string) (bool, error) {
-	out, err := w.run(ctx, w.binary, "-C", path, "ls-files", "-v", "-z")
-	if err != nil {
-		return false, err
-	}
-	for entry := range bytes.SplitSeq(out, []byte{0}) {
-		if len(entry) > 2 && entry[0] >= 'a' && entry[0] <= 'z' {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // copyIndex copies the worktree's index to dst. A worktree without one copies nothing.

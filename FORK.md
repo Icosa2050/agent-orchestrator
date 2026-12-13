@@ -789,13 +789,6 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   `update.go`: `Fork: update seam`). Fork hosts update with Icosa releases
   (the fleet updater). Upstream's `update_test.go` is replaced by
   `TestForkUpdate*` (protected).
-- **Moves keep assume-unchanged edits (PR #67 review).** Upstream's
-  `StashUncommitted` (used by session moves, #11233) trusted a clean
-  `git status`, which hides edits to files marked assume-unchanged, so a move
-  could send only HEAD and remove the source worktree with that edit. The
-  shortcut now applies only when the index has no assume-unchanged entries
-  (`gitworktree/workspace.go`, `hasAssumeUnchanged`). An upstream fix
-  candidate. `TestForkStash*` (protected).
 - **Keep sessions on merge (upstream #11127, not merged yet).** The fork keeps
   worker sessions open when their PR merges unless the user turns
   archive-on-merge on per project or session. `TestForkKeepSessionsOnMergeByDefault`
