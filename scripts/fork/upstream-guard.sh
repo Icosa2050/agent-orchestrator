@@ -124,6 +124,9 @@ lan_dispatch='credentialkind = |useagenttokens|func [(]m [*]lanmanager[)] dispat
 str="[\"'\`][^\"'\`]+"
 secrets="dsn[^a-z]*[:=][[:space:]]*$str|ingest([.][a-z]+)?[.]sentry[.]io|phc_[a-z0-9]{8,}|posthog[a-z_]*(key|host)[^a-z]*[:=][[:space:]]*$str|api[_-]?key[^a-z]*[:=][[:space:]]*$str|default_[a-z_]*(dsn|key|token)"
 optout="telemetry_opt_out|optoutfile|isdev[[:space:]]*[?][[:space:]]*[\"'\`]{2}"
+# Fork keeps worker sessions open after their PRs merge (FORK.md "Keep sessions
+# on merge"); upstream #11127 archives them by default.
+archive_on_merge="archive_?on_?merge|terminate_on_pr_merge[[:space:]]*=[[:space:]]*1|func resolveterminateonprmerge"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/upstream-guard.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -253,6 +256,11 @@ scan_lines "+" "" "$secrets" |
 	scan_lines "-" "" "$optout" | sed 's/^/removed  /'
 	scan_lines "+" "" "$optout" | sed 's/^/added    /'
 } | flag "Telemetry opt-out marker / dev-build DSN guard changed"
+
+{
+	scan_lines "-" "" "$archive_on_merge" | sed 's/^/removed  /'
+	scan_lines "+" "" "$archive_on_merge" | sed 's/^/added    /'
+} | flag "Archive-on-merge default (fork keeps sessions open; TestForkKeepSessionsOnMerge*)"
 
 # Fork seams (FORK.md "Fleet seams", "Usage seams"): every "Fork: fleet seam"
 # or "Fork: usage seam" marker line present
