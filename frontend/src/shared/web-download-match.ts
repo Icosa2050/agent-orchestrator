@@ -38,6 +38,10 @@ type Fetch = (url: string, init: { method: string; headers: Record<string, strin
 
 /** Asks the site once. Any failure, slow answer or odd body is "no match". */
 export async function claimWebDownload(fetchFn: Fetch, build: WebDownloadBuild, timeoutMs = WEB_DOWNLOAD_MATCH_TIMEOUT_MS): Promise<WebDownloadMatch | null> {
+	// Fork: telemetry seam (FORK.md). The Icosa build never asks orchestrator.inc
+	// whether this network downloaded it: no request leaves, so there is no match
+	// and ao.app.web_download_matched is never sent (it is also fork-denied).
+	if (forkNeverClaimsWebDownload()) return null;
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
@@ -54,4 +58,10 @@ export async function claimWebDownload(fetchFn: Fetch, build: WebDownloadBuild, 
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+// Fork: telemetry seam (FORK.md). Always true in the fork; a function so the
+// upstream request code below stays as it is and keeps merging.
+function forkNeverClaimsWebDownload(): boolean {
+	return true;
 }

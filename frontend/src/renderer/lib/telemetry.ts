@@ -1,4 +1,5 @@
 import { CLOUD_SIGN_IN_FAILURE_REASONS as SHARED_CLOUD_SIGN_IN_FAILURE_REASONS, CLOUD_SIGN_IN_LINK_RESULTS as SHARED_CLOUD_SIGN_IN_LINK_RESULTS } from "../../shared/cloud-sign-in";
+import { forkFilterPostHogEvent } from "./fork-telemetry-deny";
 import type posthogModule from "posthog-js/dist/module.full.no-external";
 import { bindSessionReplay, stopSessionReplay, sanitizeReplaySnapshot } from "./session-replay";
 import { setAnalyticsOptedOut } from "./analytics-opt-out";
@@ -1851,6 +1852,7 @@ export function buildPostHogConfig(distinctId: string, identified = false): Post
 		},
 		before_send: (event) => {
 			if (!event) return event;
+			if (!forkFilterPostHogEvent(event)) return null; // Fork: telemetry seam (FORK.md).
 			// The kill switch also covers SDK-generated events ($autocapture,
 			// $rageclick, $snapshot), not just the ones AO captures by hand.
 			if (typeof event.event === "string" && isDeniedEvent(event.event)) return null;

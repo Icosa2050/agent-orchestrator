@@ -82,6 +82,7 @@ backend_tests='
 ./internal/daemon ^TestForkFleetWiring 1
 ./internal/cli ^TestForkFleetWrite 3
 ./internal/adapters/telemetry (OptOut|TestFork) 5
+./internal/adapters/telemetry ^TestForkDeniedEventsNeverExported$ 1
 ./internal/adapters/telemetry/policyauthority . 4
 ./internal/forkusage/pricebook . 25
 ./internal/daemon ^(TestForkDefaultOutboundHosts|TestForkPriceCheckSwitchOff|TestForkProviderUsageOffByDefault)$ 3

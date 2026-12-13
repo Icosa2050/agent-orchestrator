@@ -698,7 +698,7 @@ func (s *PostHogSink) suppressed() bool { return s.ident != nil && s.ident.Expor
 // Emit enqueues an event for best-effort export. An opted-out install exports
 // nothing, so the stream stops the moment the user flips the switch.
 func (s *PostHogSink) Emit(ctx context.Context, ev ports.TelemetryEvent) {
-	if s.suppressed() {
+	if s.suppressed() || forkDeniedEvent(ev.Name) { // Fork: telemetry seam (FORK.md).
 		return
 	}
 	s.queueMu.RLock()
@@ -795,6 +795,9 @@ func (s *PostHogSink) send(ctx context.Context, ev ports.TelemetryEvent) {
 
 func (s *PostHogSink) sendQueued(ctx context.Context, entry queuedPostHogEvent) {
 	ev := entry.event
+	if forkDeniedEvent(ev.Name) { // Fork: telemetry seam (FORK.md).
+		return
+	}
 	eventName := ev.Name
 	// A stable per-event UUID, reused across every attempt, is PostHog's
 	// idempotency key. A transport error only means AO received no response;
