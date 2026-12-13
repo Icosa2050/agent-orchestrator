@@ -54,6 +54,11 @@ src/shared/cli-link.test.ts 25
 src/main/fork-updater-guard.test.ts 5
 src/shared/fork-sentry-dsn.test.ts 2
 src/renderer/lib/fork-session-link-host.test.ts 2
+src/renderer/lib/fork-telemetry-deny.test.ts 4
+src/shared/web-download-match.test.ts 3
+src/main/linux-url-handler.test.ts 24
+src/renderer/lib/remote-host-removal.test.ts 9
+src/main/session-deep-link.test.ts 31
 '
 
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
