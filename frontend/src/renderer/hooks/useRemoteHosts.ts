@@ -87,6 +87,9 @@ export type RemoteHost = {
 	unreachable?: boolean;
 	/** Why the last connect failed, when it failed for another reason. */
 	error?: string;
+	/** Fork (#14): an account host (remotes:list); a manual pairing has none.
+	 * Only an account-linked host is deleted from Orchestrator Cloud. */
+	accountLinked?: boolean;
 };
 
 type SavedHost = Pick<RemoteHost, "hostId" | "url">;

@@ -5,7 +5,9 @@ import { installFakeAgent } from "./support/fake-bridge";
 // connect fails at once with "host … is offline". Renderer fixture only: the
 // main-process connect and Orchestrator Cloud are stood in for by the bridge below.
 const CLOUD = "https://cloud.e2e.test";
-const DEAD = { hostId: "h_dead", label: "Old Mac", url: "https://h-dead.e2e.test:443" };
+// Fork (#14): the host view says whether a host is account-linked; only an
+// account-linked host is deleted from Orchestrator Cloud (remote-host-removal.ts).
+const DEAD = { hostId: "h_dead", label: "Old Mac", url: "https://h-dead.e2e.test:443", accountLinked: true };
 
 type Lab = { connects: number; removed: string[]; deleted: string[]; deleteStatus: number };
 

@@ -195,14 +195,28 @@ it("does not say a host that refused this device could not be reached", async ()
 
 it("removes an offline host from its row, from the account when this desktop syncs with it", async () => {
 	const user = userEvent.setup();
-	renderHosts([dead]);
+	// Fork (#14): only an account-linked host is on the account.
+	const linked = { ...dead, accountLinked: true };
+	renderHosts([linked]);
 	await user.click(screen.getByRole("button", { name: "Actions for Orchestrator" }));
 	await user.click(await screen.findByRole("menuitem", { name: "Remove Orchestrator" }));
 	const dialog = await screen.findByRole("dialog");
 	expect(dialog).toHaveTextContent("removes Orchestrator from your account");
 	await user.click(within(dialog).getByRole("button", { name: "Remove" }));
-	await waitFor(() => expect(mocks.removeRemoteHost).toHaveBeenCalledWith(dead, "https://cloud.example.test"));
+	await waitFor(() => expect(mocks.removeRemoteHost).toHaveBeenCalledWith(linked, "https://cloud.example.test"));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// Fork (#14): a manual pairing is on no account, so removing it only forgets
+// the connection here.
+it("says a manual pairing is only forgotten on this computer (fork #14)", async () => {
+	const user = userEvent.setup();
+	renderHosts([dead]);
+	await user.click(screen.getByRole("button", { name: "Actions for Orchestrator" }));
+	await user.click(await screen.findByRole("menuitem", { name: "Remove Orchestrator" }));
+	const dialog = await screen.findByRole("dialog");
+	expect(dialog).not.toHaveTextContent("from your account");
+	expect(dialog).toHaveTextContent("This forgets the connection on this computer");
 });
 
 it("keeps the dialog open with the reason when removing fails", async () => {

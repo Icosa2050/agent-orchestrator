@@ -163,7 +163,7 @@ export function RemoteHostsSection({ hosts, workspaces, failedHostIds = [], rend
 		<ConfirmDialog
 			busy={removeBusy}
 			confirmLabel={t("shell.remove")}
-			description={removing?.hostId && cloudBaseUrl ? t("remote.removeAccountDescription", { label: removing.label }) : t("remote.removeDescription")}
+			description={removing?.accountLinked && cloudBaseUrl ? t("remote.removeAccountDescription", { label: removing.label }) : t("remote.removeDescription")}
 			destructive
 			error={removeError || null}
 			onConfirm={() => void remove()}
