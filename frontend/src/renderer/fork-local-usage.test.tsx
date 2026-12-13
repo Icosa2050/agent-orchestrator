@@ -8,7 +8,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { LOCAL_DISTRIBUTION } from "../shared/fork-identity";
 import { UsageView } from "./components/usage/UsageView";
 import { TooltipProvider } from "./components/ui/tooltip";
-import { isCommandPaletteEnabled, isTeamsEnabled } from "./lib/build-channel";
+import * as buildChannel from "./lib/build-channel";
+import { isTeamsEnabled } from "./lib/build-channel";
 import { buildCommands } from "./lib/command-palette";
 import { Route as UsageRoute } from "./routes/_shell.usage";
 import { useUiStore } from "./stores/ui-store";
@@ -43,7 +44,9 @@ it("is the local-distribution build", () => {
 });
 
 it("enables the command palette in the packaged build but keeps Teams off", () => {
-	expect(isCommandPaletteEnabled(PACKAGED, false)).toBe(true);
+	// Upstream dropped its dev/nightly palette gate (sync 2026-12-13), so the
+	// palette is on in every build. A gate coming back must keep the local build on.
+	expect("isCommandPaletteEnabled" in buildChannel).toBe(false);
 	expect(isTeamsEnabled(PACKAGED, false, "")).toBe(false);
 });
 

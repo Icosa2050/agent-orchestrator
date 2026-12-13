@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
-	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 // Router decides, per claimed batch, whether reports go somewhere other
@@ -26,36 +25,38 @@ type Router interface {
 	Route(ctx context.Context, projectID domain.ProjectID, batch []domain.ReportRecord) (handled bool, err error)
 }
 
-// deliverRouted is deliverProject with a router. It claims first so a routed
-// project needs no local orchestrator; an unrouted batch then follows the
-// local path, and is released when no orchestrator can take it.
-func (c *Coordinator) deliverRouted(ctx context.Context, projectID domain.ProjectID) error {
-	batch, err := c.claim(ctx, projectID)
-	if err != nil || len(batch.Reports) == 0 {
-		return err
-	}
-	handled, err := c.router.Route(ctx, projectID, cloneReports(batch.Reports))
+// routeClaimed offers a claimed lane batch to the router before any local
+// recipient lookup, so a routed project needs no local orchestrator.
+// handled=true means the batch is settled here: acknowledged when the router
+// took it, or deferred by the retry delay when the router failed (err is then
+// only a failed defer). handled=false keeps upstream's local delivery.
+func (c *Coordinator) routeClaimed(ctx context.Context, batch PreparedBatch) (bool, error) {
+	handled, err := c.router.Route(ctx, batch.ProjectID, cloneReports(batch.Reports))
 	if err != nil {
 		// Like a busy orchestrator: back off and let RunDue go on to other
-		// projects. The failure is kept as the batch's last error.
-		return c.deferRouted(ctx, batch, err)
+		// lanes. The failure is kept as the batch's last error.
+		return true, c.deferRouted(ctx, batch, err)
 	}
-	if handled {
-		nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC())
-		if err != nil {
-			return err
-		}
-		c.noteAcknowledged(batch, nAcked)
-		return nil
+	if !handled {
+		return false, nil
 	}
-	target, ok, err := c.activeOrchestrator(ctx, projectID)
+	nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC())
 	if err != nil {
-		return c.release(ctx, batch, err)
+		return true, err
 	}
-	if !ok {
-		return c.release(ctx, batch, errors.Errorf("project %s has no active orchestrator", projectID))
+	c.noteAcknowledged(batch, nAcked)
+	return true, nil
+}
+
+// noteAcknowledged records an accepted batch on its lane: its failure
+// checkpoint counts as delivered and a separate pending batch need not wait out
+// the early-flush hold. The caller holds c.mu.
+func (c *Coordinator) noteAcknowledged(batch PreparedBatch, nAcked int) {
+	lane := batch.lane()
+	if nAcked > 0 && batch.UndeliveredReports > 0 && batch.FailureCheckpoint > c.failureAckedSeq[lane] {
+		c.failureAckedSeq[lane] = batch.FailureCheckpoint
 	}
-	return c.deliverClaimed(ctx, target, batch)
+	delete(c.earlyHold, lane)
 }
 
 // routePiggyback keeps routed reports out of a local Chat turn. It runs

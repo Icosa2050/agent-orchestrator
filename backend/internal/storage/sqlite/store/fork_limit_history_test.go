@@ -242,9 +242,15 @@ func TestForkUpgradeKeepsLimitHistory(t *testing.T) {
 	if got := tableRows(t, after, limitIndexes, "name"); !slices.Equal(got, indexesBefore) {
 		t.Fatalf("limit table indexes changed on upgrade:\nbefore %q\nafter  %q", indexesBefore, got)
 	}
+	// The fork any-provider migration is applied; upstream migrations newer
+	// than it (sync 2026-12-13 onwards) may sit above it as the schema head.
+	var forkApplied int
+	if err := after.QueryRow(`SELECT count(*) FROM goose_db_version WHERE version_id = 20261207095025799 AND is_applied = 1`).Scan(&forkApplied); err != nil || forkApplied != 1 {
+		t.Fatalf("fork any-provider migration applied %d times (err %v), want once", forkApplied, err)
+	}
 	var version int64
-	if err := after.QueryRow(`SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&version); err != nil || version != 20261207095025799 {
-		t.Fatalf("schema head %d (err %v), want the fork any-provider migration", version, err)
+	if err := after.QueryRow(`SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&version); err != nil || version < 20261207095025799 {
+		t.Fatalf("schema head %d (err %v), want at or above the fork any-provider migration", version, err)
 	}
 
 	// The upgraded schema takes Agy readings next to Claude ones, and folds both.

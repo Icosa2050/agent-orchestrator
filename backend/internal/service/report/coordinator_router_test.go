@@ -175,18 +175,23 @@ func TestForkReportRouterUnhandledKeepsLocalDeliveryIdentical(t *testing.T) {
 	}
 }
 
-// U-Q4.1: the nil router never claims a batch it cannot deliver (today's
-// lookup-before-claim order), so reports keep their scheduling untouched.
+// U-Q4.1: with a nil router a lane with no recipient follows upstream's
+// report-lane rule (claim, then defer until an orchestrator exists): the
+// report stays pending and unclaimed, nothing is submitted.
 func TestForkReportRouterNilKeepsLookupBeforeClaim(t *testing.T) {
 	now := time.Date(2026, 9, 14, 11, 0, 0, 0, time.UTC)
 	store := newCoordinatorStore(now)
 	store.add(reportAt("need", "worker", now, now, "decision"))
-	c := NewCoordinator(CoordinatorDeps{Store: store, Delivery: &coordinatorDelivery{}, Now: func() time.Time { return now }, RetryDelay: time.Second})
-	if _, err := c.RunDue(context.Background()); err == nil || !strings.Contains(err.Error(), "no active orchestrator") {
+	delivery := &coordinatorDelivery{}
+	c := NewCoordinator(CoordinatorDeps{Store: store, Delivery: delivery, Now: func() time.Time { return now }, RetryDelay: time.Second})
+	if _, err := c.RunDue(context.Background()); err != nil {
 		t.Fatalf("err = %v", err)
 	}
-	if got := store.reports[0]; got.DeliveryState != domain.ReportPending || got.ClaimToken != "" || got.LastError != "" || got.DeliveryBatchID != "" {
-		t.Fatalf("nil router touched the report: %#v", got)
+	if got := store.reports[0]; got.DeliveryState != domain.ReportPending || got.ClaimToken != "" || !strings.Contains(got.LastError, "no active orchestrator") {
+		t.Fatalf("nil router left the report = %#v, want pending, unclaimed, awaiting an orchestrator", got)
+	}
+	if len(delivery.submissions) != 0 {
+		t.Fatalf("submissions = %#v", delivery.submissions)
 	}
 }
 
@@ -321,18 +326,18 @@ func TestForkReportRouterFailingRouteDoesNotBlockOtherProjects(t *testing.T) {
 	}
 }
 
-// An unrouted batch with no local orchestrator is released, not left claimed,
-// and nothing is submitted.
+// An unrouted batch with no local orchestrator waits for one (upstream's
+// report-lane defer), not left claimed, and nothing is submitted.
 func TestForkReportRouterUnhandledWithoutOrchestratorReleases(t *testing.T) {
 	now := time.Date(2026, 9, 14, 14, 0, 0, 0, time.UTC)
 	base := newCoordinatorStore(now)
 	base.add(reportAt("need", "worker", now, now, "decision"))
 	delivery := &coordinatorDelivery{}
 	c := NewCoordinator(CoordinatorDeps{Store: base, Delivery: delivery, Now: func() time.Time { return now }, RetryDelay: time.Second, Router: &fakeReportRouter{handled: never}})
-	if _, err := c.RunDue(context.Background()); err == nil || !strings.Contains(err.Error(), "no active orchestrator") {
+	if _, err := c.RunDue(context.Background()); err != nil {
 		t.Fatalf("err = %v", err)
 	}
-	if got := base.reports[0]; got.DeliveryState != domain.ReportPending || got.ClaimToken != "" {
+	if got := base.reports[0]; got.DeliveryState != domain.ReportPending || got.ClaimToken != "" || !strings.Contains(got.LastError, "no active orchestrator") {
 		t.Fatalf("report left claimed: %#v", got)
 	}
 	if len(delivery.submissions) != 0 || base.acked != 0 {

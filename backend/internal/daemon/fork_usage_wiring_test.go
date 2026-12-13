@@ -96,7 +96,7 @@ func installRecordingTransport(t *testing.T) *recordingTransport {
 	return rt
 }
 
-func waitFor(t *testing.T, what string, ok func() bool) {
+func forkWaitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for !ok() {
@@ -130,9 +130,9 @@ func TestForkDefaultOutboundHosts(t *testing.T) {
 	}
 	usage := startForkUsage(ctx, forkUsageConfig{DataDir: dataDir, FirstDelay: func() time.Duration { return 0 }, Tick: 5 * time.Millisecond,
 		Keys: forkTestKeys{}, ProviderTick: 5 * time.Millisecond})
-	waitFor(t, "the price-page check", func() bool { return rt.sawHost("api-docs.deepseek.com") })
-	waitFor(t, "the OpenRouter model listing", func() bool { return rt.sawHost("openrouter.ai") })
-	waitFor(t, "the LiteLLM price table", func() bool { return rt.sawHost("raw.githubusercontent.com") })
+	forkWaitFor(t, "the price-page check", func() bool { return rt.sawHost("api-docs.deepseek.com") })
+	forkWaitFor(t, "the OpenRouter model listing", func() bool { return rt.sawHost("openrouter.ai") })
+	forkWaitFor(t, "the LiteLLM price table", func() bool { return rt.sawHost("raw.githubusercontent.com") })
 	usage.stop()
 	cancel()
 	runtime.Wait()
