@@ -46,8 +46,11 @@ func TestLendRefusesAgentToken(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+secret)
 	w := httptest.NewRecorder()
 	lan.dispatch().ServeHTTP(w, req)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "GRANT_REFUSED") {
-		t.Fatalf("agent token on %s: %d %s, want 403 GRANT_REFUSED", lendPath, w.Code, w.Body)
+	// Fork: auth seam. Agent tokens are loopback-only in the fork, so the LAN
+	// listener refuses them before the lend handler's own grant check
+	// (TestForkLANLendAndMoveKeepTheLANRule).
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "AGENT_TOKEN_LOOPBACK_ONLY") {
+		t.Fatalf("agent token on %s: %d %s, want 401 AGENT_TOKEN_LOOPBACK_ONLY", lendPath, w.Code, w.Body)
 	}
 }
 

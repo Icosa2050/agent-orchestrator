@@ -3,11 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
@@ -21,7 +20,7 @@ func foldAgentLimitReading(ctx context.Context, q *gen.Queries, r domain.AgentLi
 		Provider: string(r.Provider), Login: login, WindowID: r.WindowID, Day: r.ReadAt.UTC().Format(limitDayLayout), Email: r.Email,
 		Label: r.Label, DurationMinutes: int64(r.DurationMinutes), MaxUsedPercent: r.UsedPercent, LastReadAtMs: r.ReadAt.UnixMilli(),
 	}); err != nil {
-		return fmt.Errorf("fold day %s %s: %w", login, r.WindowID, err)
+		return errors.Errorf("fold day %s %s: %w", login, r.WindowID, err)
 	}
 	if r.ResetsAt == nil {
 		return nil
@@ -33,7 +32,7 @@ func foldAgentLimitReading(ctx context.Context, q *gen.Queries, r domain.AgentLi
 		period := limitPeriodFromRow(row)
 		latest = &period
 	case !errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("read period %s %s: %w", login, r.WindowID, err)
+		return errors.Errorf("read period %s %s: %w", login, r.WindowID, err)
 	}
 	next, ok := domain.FoldAgentLimitPeriod(latest, r)
 	if !ok {
@@ -44,7 +43,7 @@ func foldAgentLimitReading(ctx context.Context, q *gen.Queries, r domain.AgentLi
 		AccountID: next.AccountID, Plan: next.Plan, Label: next.Label, DurationMinutes: int64(next.DurationMinutes), ResetsAtMs: next.ResetsAt.UnixMilli(),
 		PeakUsedPercent: next.PeakUsedPercent, LastUsedPercent: next.LastUsedPercent, Readings: int64(next.Readings), LastReadAtMs: next.LastReadAt.UnixMilli(),
 	}); err != nil {
-		return fmt.Errorf("fold period %s %s: %w", login, r.WindowID, err)
+		return errors.Errorf("fold period %s %s: %w", login, r.WindowID, err)
 	}
 	return nil
 }
@@ -52,10 +51,10 @@ func foldAgentLimitReading(ctx context.Context, q *gen.Queries, r domain.AgentLi
 func deleteExpiredLimitAggregates(ctx context.Context, q *gen.Queries, now time.Time) error {
 	cutoff := now.Add(-domain.LimitPeriodRetention)
 	if err := q.DeleteAgentLimitPeriodsBefore(ctx, cutoff.UnixMilli()); err != nil {
-		return fmt.Errorf("expire limit periods: %w", err)
+		return errors.Errorf("expire limit periods: %w", err)
 	}
 	if err := q.DeleteAgentLimitDaysBefore(ctx, cutoff.UTC().Format(limitDayLayout)); err != nil {
-		return fmt.Errorf("expire limit days: %w", err)
+		return errors.Errorf("expire limit days: %w", err)
 	}
 	return nil
 }
@@ -97,7 +96,7 @@ func (s *Store) BackfillAgentLimitPeriods(ctx context.Context) (int, error) {
 func (s *Store) ListAgentLimitPeriods(ctx context.Context, since time.Time) ([]domain.AgentLimitPeriod, error) {
 	rows, err := s.qr.ListAgentLimitPeriodsSince(ctx, since.UnixMilli())
 	if err != nil {
-		return nil, fmt.Errorf("list agent limit periods: %w", err)
+		return nil, errors.Errorf("list agent limit periods: %w", err)
 	}
 	out := make([]domain.AgentLimitPeriod, 0, len(rows))
 	for _, row := range rows {
@@ -110,7 +109,7 @@ func (s *Store) ListAgentLimitPeriods(ctx context.Context, since time.Time) ([]d
 func (s *Store) ListAgentLimitDays(ctx context.Context, since time.Time) ([]domain.AgentLimitDay, error) {
 	rows, err := s.qr.ListAgentLimitDaysSince(ctx, since.UTC().Format(limitDayLayout))
 	if err != nil {
-		return nil, fmt.Errorf("list agent limit days: %w", err)
+		return nil, errors.Errorf("list agent limit days: %w", err)
 	}
 	out := make([]domain.AgentLimitDay, 0, len(rows))
 	for _, row := range rows {

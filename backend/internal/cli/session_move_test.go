@@ -118,10 +118,12 @@ func TestSessionMoveNamesWhatStopsIt(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no project there":        {&moveDaemons{there: `{"projects":[]}`}, []string{"--to", "build box"}, "no project on Build Box has github.com/acme/web; add it there first"},
-		"two projects there":      {&moveDaemons{there: `{"projects":[{"id":"a","repoKey":"github.com/acme/web"},{"id":"b","repoKey":"github.com/acme/web"}]}`}, []string{"--to", "build box"}, "several projects on Build Box have github.com/acme/web (a, b); pick one with --project"},
-		"refused there":           {&moveDaemons{failWith: "Claude Code isn't signed in on Build Box."}, []string{"--to", "build box", "--project", "web-b"}, "web-1 did not move: Claude Code isn't signed in on Build Box.; it keeps running here"},
-		"runs on its own machine": {&moveDaemons{}, []string{"--to", "build box", "--host", "build box"}, "drop --host"},
+		"no project there":   {&moveDaemons{there: `{"projects":[]}`}, []string{"--to", "build box"}, "no project on Build Box has github.com/acme/web; add it there first"},
+		"two projects there": {&moveDaemons{there: `{"projects":[{"id":"a","repoKey":"github.com/acme/web"},{"id":"b","repoKey":"github.com/acme/web"}]}`}, []string{"--to", "build box"}, "several projects on Build Box have github.com/acme/web (a, b); pick one with --project"},
+		"refused there":      {&moveDaemons{failWith: "Claude Code isn't signed in on Build Box."}, []string{"--to", "build box", "--project", "web-b"}, "web-1 did not move: Claude Code isn't signed in on Build Box.; it keeps running here"},
+		// Fork: --host names a saved remote, whose access is read-only, so the
+		// fork refuses the move before anything runs instead of suggesting to drop --host.
+		"runs on its own machine": {&moveDaemons{}, []string{"--to", "build box", "--host", "build box"}, "cannot run against a remote host"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.d.start(t)

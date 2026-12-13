@@ -300,7 +300,9 @@ func TestDriverReportsKimiRunsInEveryModeButAcceptEdits(t *testing.T) {
 }
 
 func TestFailureOriginStack(t *testing.T) {
-	err := validateTurnSettings(ports.PermissionModeDefault, ports.ChatTurnSettings{Approval: ports.PermissionModeBypassPermissions})
+	// Fork: the fork maps bypass onto Kimi's session modes (sessionMode), so
+	// accept-edits is the one mode it refuses.
+	err := validateTurnSettings(ports.PermissionModeDefault, ports.ChatTurnSettings{Approval: ports.PermissionModeAcceptEdits})
 	if !errors.Is(err, ports.ErrChatPermissionModeUnsupported) {
 		t.Fatalf("error = %v, want wrapped cause", err)
 	}

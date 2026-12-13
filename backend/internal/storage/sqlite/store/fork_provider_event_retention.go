@@ -4,11 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 // Fork (Icosa2050, FORK.md "Provider event retention"): queries for the
@@ -32,7 +31,7 @@ func (s *Store) ListForkEndedSessions(ctx context.Context) ([]ForkEndedSession, 
 	rows, err := s.readDB.QueryContext(ctx,
 		`SELECT id, terminated_at, updated_at FROM sessions WHERE is_terminated = 1 ORDER BY id`)
 	if err != nil {
-		return nil, fmt.Errorf("list ended sessions: %w", err)
+		return nil, errors.Errorf("list ended sessions: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []ForkEndedSession
@@ -43,7 +42,7 @@ func (s *Store) ListForkEndedSessions(ctx context.Context) ([]ForkEndedSession, 
 			updated    time.Time
 		)
 		if err := rows.Scan(&id, &terminated, &updated); err != nil {
-			return nil, fmt.Errorf("scan ended session: %w", err)
+			return nil, errors.Errorf("scan ended session: %w", err)
 		}
 		ended := updated
 		if terminated.Valid {
@@ -102,7 +101,7 @@ func (s *Store) PurgeForkProviderEvents(ctx context.Context, session domain.Sess
 	defer s.writeMu.Unlock()
 	res, err := s.writeDB.ExecContext(ctx, forkPurgeProviderEvents, string(session), string(set), limit)
 	if err != nil {
-		return 0, fmt.Errorf("purge provider events of %s: %w", session, err)
+		return 0, errors.Errorf("purge provider events of %s: %w", session, err)
 	}
 	return res.RowsAffected()
 }
@@ -127,7 +126,7 @@ func (s *Store) ForkLastActivity(ctx context.Context) (ForkActivity, error) {
 	err := s.readDB.QueryRowContext(ctx,
 		`SELECT received_at FROM conversation_provider_events ORDER BY id DESC LIMIT 1`).Scan(&last)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return out, fmt.Errorf("read last provider event: %w", err)
+		return out, errors.Errorf("read last provider event: %w", err)
 	}
 	if last.Valid {
 		out.LastProviderEvent = last.Time.UTC()
@@ -135,13 +134,13 @@ func (s *Store) ForkLastActivity(ctx context.Context) (ForkActivity, error) {
 	rows, err := s.readDB.QueryContext(ctx,
 		`SELECT activity_last_at FROM sessions WHERE is_terminated = 0 AND activity_state = 'active'`)
 	if err != nil {
-		return out, fmt.Errorf("read active sessions: %w", err)
+		return out, errors.Errorf("read active sessions: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var at sql.NullTime
 		if err := rows.Scan(&at); err != nil {
-			return out, fmt.Errorf("scan active session: %w", err)
+			return out, errors.Errorf("scan active session: %w", err)
 		}
 		if at.Valid && at.Time.After(out.LastActiveSession) {
 			out.LastActiveSession = at.Time.UTC()
@@ -153,10 +152,10 @@ func (s *Store) ForkLastActivity(ctx context.Context) (ForkActivity, error) {
 // ForkPageStats returns the database page size, page count and free pages.
 func (s *Store) ForkPageStats(ctx context.Context) (pageSize, pageCount, freePages int64, err error) {
 	if err = s.readDB.QueryRowContext(ctx, "PRAGMA page_size").Scan(&pageSize); err != nil {
-		return 0, 0, 0, fmt.Errorf("page_size: %w", err)
+		return 0, 0, 0, errors.Errorf("page_size: %w", err)
 	}
 	if err = s.readDB.QueryRowContext(ctx, "PRAGMA page_count").Scan(&pageCount); err != nil {
-		return 0, 0, 0, fmt.Errorf("page_count: %w", err)
+		return 0, 0, 0, errors.Errorf("page_count: %w", err)
 	}
 	if freePages, err = s.FreelistCount(ctx); err != nil {
 		return 0, 0, 0, err
@@ -168,7 +167,7 @@ func (s *Store) ForkPageStats(ctx context.Context) (pageSize, pageCount, freePag
 func (s *Store) ForkAutoVacuumMode(ctx context.Context) (int, error) {
 	var mode int
 	if err := s.readDB.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil {
-		return 0, fmt.Errorf("auto_vacuum: %w", err)
+		return 0, errors.Errorf("auto_vacuum: %w", err)
 	}
 	return mode, nil
 }

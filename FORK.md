@@ -761,6 +761,20 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   in" before any request, so the CLI cannot move to a manually paired remote.
   The desktop move (`remotes:startMove`) uses saved remotes and works. Not
   built; a fork follow-up if wanted.
+- **Upstream tests adapted to fork rules (sync CI).** Kimi accepts bypass
+  through its session modes, so `TestFailureOriginStack` uses accept-edits.
+  Helper-error consent needs a schema-3 policy (`TestHelperRecords...` also
+  checks that a schema-1 "on" file drops records). `TestLendRefusesAgentToken`
+  expects 401 `AGENT_TOKEN_LOOPBACK_ONLY`. `ao session move --host` is refused
+  as a remote write. The AppImage registers only `icosa-orchestrator`. Fork
+  `usage` commands are `markJSON` (own `--json` flags) and `ao cloud` is in
+  `jsonRefused` (`fork_json_refused.go`). The fork's `cloud`, `hosts` and
+  `login` are hidden commands. Fork files use `internal/errors`, as upstream's
+  lint now requires.
+- **Sidebar removal knows account hosts.** `useRemoteHosts` carries
+  `accountLinked`, so the sidebar deletes an account host from Cloud and
+  shows the "from your account" wording only for one; a manual pairing is only
+  forgotten here (`RemoteHostsSection.test.tsx`, `remote-host-retry.spec.ts`).
 - **`ao update` refuses (PR #67 review).** Upstream's `ao update` downloads
   OrchestratorInc's `install.sh` (or `setup-self-hosted.sh --upgrade` on a
   self-hosted host) and runs it, which would replace a fork host's release and

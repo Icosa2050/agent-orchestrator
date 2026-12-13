@@ -184,6 +184,8 @@ func newUsageReportCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Read one project only")
 	cmd.Flags().StringVar(&by, "by", "", "Group rows by period (default), session, or hour (DeepSeek, UTC hour of day)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "With --by hour, output JSON (the other groupings always print JSON)") // Fork: usage seam (FORK.md)
+	// Fork: its own --json flag prints JSON (TestEveryCommandPrintsJSONOrRefusesIt).
+	markJSON(cmd)
 	cmd.Flags().IntVar(&top, "top", 0, "Keep only the N costliest rows (default: all)")
 	cmd.Flags().BoolVar(&fleet, "fleet", false, "Read this machine and every saved remote (ao remote ls); returns {\"hosts\": [...]}")
 	return cmd
@@ -274,6 +276,8 @@ func newUsageLimitsCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().IntVar(&weeks, "weeks", 12, "With --history, the weeks of reset periods to show (1-26)")
 	cmd.Flags().IntVar(&days, "days", 0, "Print the raw five-hour and weekly limit-window readings of the last N days as JSON (1-14)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
+	// Fork: its own --json flag prints JSON (TestEveryCommandPrintsJSONOrRefusesIt).
+	markJSON(cmd)
 	cmd.Flags().BoolVar(&fleet, "fleet", false, "Read this machine and every saved remote (ao remote ls); --json returns {\"hosts\": [...]}")
 	return cmd
 }

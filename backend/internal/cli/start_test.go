@@ -1023,8 +1023,14 @@ func TestRunStart_RegistersOnlyAnAppImageAndNeverFails(t *testing.T) {
 		appImage := filepath.Join(t.TempDir(), "agent-orchestrator.AppImage")
 		makeAppImage(t, appImage)
 		commands, _ := run(t, appImage, []byte(linuxDesktopEntryName+"\n"), nil)
-		if len(commands) != 4 {
-			t.Fatalf("commands = %#v, want default and query for ao-app and ao", commands)
+		// Fork: scheme seam. The fork registers only icosa-orchestrator, never
+		// ao-app or ao, so one default and one query run.
+		want := [][]string{
+			{"xdg-mime", "default", linuxDesktopEntryName, "x-scheme-handler/icosa-orchestrator"},
+			{"xdg-mime", "query", "default", "x-scheme-handler/icosa-orchestrator"},
+		}
+		if !reflect.DeepEqual(commands, want) {
+			t.Fatalf("commands = %#v, want %#v", commands, want)
 		}
 		info, err := os.Stat(filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications", linuxDesktopEntryName))
 		if err != nil {
