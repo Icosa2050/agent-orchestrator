@@ -5674,7 +5674,11 @@ it("fork local policy blocks every acquisition/install entry point before update
     expect(autoUpdater.downloadUpdate).not.toHaveBeenCalled();
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
     expect(autoUpdater.setFeedURL).not.toHaveBeenCalled();
-  } finally { vi.doUnmock("../shared/fork-identity"); }
+  } finally {
+    // Restore the file-level mock (LOCAL_DISTRIBUTION: false), not the real
+    // module: doUnmock would leave every later test on the real local build.
+    vi.doMock("../shared/fork-identity", async (importOriginal) => ({ ...await importOriginal<typeof import("../shared/fork-identity")>(), LOCAL_DISTRIBUTION: false }));
+  }
 });
 
 // Release Candidate channel (Developer Mode only). Fixtures mirror the GitHub

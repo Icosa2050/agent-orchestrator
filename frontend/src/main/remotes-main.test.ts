@@ -1033,6 +1033,10 @@ describe("registerRemotesIpc", () => {
 
 		it("keeps a host's rows when it is paired again through Add, and tells the lent links", async () => {
 			const file = await tempFile();
+			// Fork (#14): Add always makes a manual pairing, so the re-paired host
+			// is a manual one here. An account host re-paired through Add becomes
+			// manual and does not carry the account pairing's lend rows over.
+			await writeFile(file, JSON.stringify({ remotes: [{ hostId: "h_workbox", label: "workbox", url: "http://192.0.2.1:1", password: "old" }] }), "utf8");
 			const ipc = fakeIpc();
 			const onLendChange = vi.fn();
 			const remotes = registerRemotes(ipc.ipcMain, {

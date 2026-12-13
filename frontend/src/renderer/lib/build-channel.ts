@@ -1,4 +1,3 @@
-import { LOCAL_DISTRIBUTION } from "../../shared/fork-identity";
 
 export function isNightlyBuild(version?: string): boolean {
 	return version?.includes("-nightly.") ?? false;
