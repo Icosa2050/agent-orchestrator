@@ -16,6 +16,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/agent/kimi"
 	acpdriver "github.com/aoagents/agent-orchestrator/backend/internal/adapters/chatdriver/acp"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors/errorstest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
@@ -296,4 +297,12 @@ func TestDriverReportsKimiRunsInEveryModeButAcceptEdits(t *testing.T) {
 	if checker.SupportsPermissionMode(ports.PermissionModeAcceptEdits) {
 		t.Fatal("Kimi accepts accept-edits, which none of its session modes honors")
 	}
+}
+
+func TestFailureOriginStack(t *testing.T) {
+	err := validateTurnSettings(ports.PermissionModeDefault, ports.ChatTurnSettings{Approval: ports.PermissionModeBypassPermissions})
+	if !errors.Is(err, ports.ErrChatPermissionModeUnsupported) {
+		t.Fatalf("error = %v, want wrapped cause", err)
+	}
+	errorstest.RequireOriginStack(t, err, "adapters/chatdriver/kimiacp")
 }

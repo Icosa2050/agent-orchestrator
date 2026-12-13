@@ -37,6 +37,7 @@ const ENTERPRISE_BOOKING_URL = "https://cal.com/agentwrapper/ao-design-partner?o
  * in the system browser, which return to the app afterwards.
  */
 export function BillingSection({ titleHidden }: { titleHidden?: boolean }) {
+	"use no memo";
 	const { t } = useTranslation();
 	const { cloudEnabled } = useCloudGate();
 	if (LOCAL_DISTRIBUTION) return <Notice title={t("settings.billing.title")} titleHidden={titleHidden} text={t("settings.billing.localBuildUnavailable")} />;

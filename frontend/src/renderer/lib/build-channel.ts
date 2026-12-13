@@ -17,18 +17,6 @@ export function isDevelopmentBuild(mode: string = import.meta.env.MODE): boolean
 }
 
 /**
- * Fork (Icosa2050): the local-distribution build gets the palette like a
- * nightly. Teams keeps its own rule below and stays off there.
- */
-export function isCommandPaletteEnabled(
-	version?: string,
-	isDev: boolean = import.meta.env.DEV,
-	localDistribution: boolean = LOCAL_DISTRIBUTION,
-): boolean {
-	return isDev || isNightlyBuild(version) || localDistribution;
-}
-
-/**
  * Whether this build has Teams (sharing with people and teams, the Teams
  * settings page, shared-with-you notices, access tags). VITE_AO_TEAMS decides
  * when the build set it ("on" or "off"); otherwise dev and nightly builds have

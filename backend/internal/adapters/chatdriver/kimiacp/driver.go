@@ -4,7 +4,6 @@ package kimiacp
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 	acpdriver "github.com/aoagents/agent-orchestrator/backend/internal/adapters/chatdriver/acp"
 	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/chatdriver/nativeacp"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
@@ -72,7 +72,7 @@ func sessionPreamble(cfg acpdriver.LaunchConfig) []acpsdk.ContentBlock {
 // none of its session modes approves edits while still asking for commands.
 func validateTurnSettings(_ ports.PermissionMode, settings ports.ChatTurnSettings) error {
 	if mode := ports.NormalizePermissionMode(settings.Approval); mode == ports.PermissionModeAcceptEdits {
-		return fmt.Errorf("%w: Kimi ACP has no session mode that approves edits only; requested %q",
+		return errors.Errorf("%w: Kimi ACP has no session mode that approves edits only; requested %q",
 			ports.ErrChatPermissionModeUnsupported, mode)
 	}
 	return nil
