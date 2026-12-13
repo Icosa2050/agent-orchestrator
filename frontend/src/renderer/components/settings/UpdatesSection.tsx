@@ -168,9 +168,13 @@ function HostedUpdatesSection({ titleHidden }: { titleHidden?: boolean } = {}) {
 	const channelOptions: { value: PrimaryValue; label: string }[] = [
 		{ value: "latest", label: t("settings.updates.channel.stable") },
 		{ value: "nightly", label: t("settings.updates.channel.nightly") },
+		{ value: "rc", label: t("settings.updates.channel.rc") },
 		{ value: "feature", label: t("settings.updates.channel.feature") },
 	];
-	const primaryValue: PrimaryValue = developerMode && (form.feature !== null || showFeature) ? "feature" : form.channel;
+	// Release Candidate and feature builds exist only in Developer Mode. Main
+	// saves RC as Stable once Developer Mode is off; mirror that until it refetches.
+	const homeChannel: UpdateChannel = form.channel === "rc" && !developerMode ? "latest" : form.channel;
+	const primaryValue: PrimaryValue = developerMode && (form.feature !== null || showFeature) ? "feature" : homeChannel;
 
 	const setEnabled = (enabled: boolean) => {
 		setSavingField("automatic");
@@ -278,7 +282,9 @@ function HostedUpdatesSection({ titleHidden }: { titleHidden?: boolean } = {}) {
 						description={t("settings.updates.featureTracking", { pr: featurePr })}
 					>
 						<Button type="button" variant="quiet" size="sm" onClick={() => void handleReturnToHome()}>
-							{form.channel === "nightly" ? t("settings.updates.returnToNightly") : t("settings.updates.returnToStable")}
+							{homeChannel === "nightly" ? t("settings.updates.returnToNightly")
+								: homeChannel === "rc" ? t("settings.updates.returnToRc")
+								: t("settings.updates.returnToStable")}
 						</Button>
 					</SettingsRow>
 				)}
@@ -307,6 +313,8 @@ function HostedUpdatesSection({ titleHidden }: { titleHidden?: boolean } = {}) {
 							// kept for states that are actually broken and actionable.
 							// It stands in for the generic help so the row keeps one line.
 							<span className="nightly-warning">{t("settings.updates.nightlyWarning")}</span>
+						) : primaryValue === "rc" ? (
+							t("settings.updates.rcHelp")
 						) : (
 							t("settings.updates.channelHelp")
 						)
@@ -315,7 +323,7 @@ function HostedUpdatesSection({ titleHidden }: { titleHidden?: boolean } = {}) {
 					<SettingsOptionMenu
 						aria-label={t("settings.updates.channel")}
 						value={primaryValue}
-						options={developerMode ? channelOptions : channelOptions.filter((option) => option.value !== "feature")}
+						options={developerMode ? channelOptions : channelOptions.filter((option) => option.value !== "feature" && option.value !== "rc")}
 						onChange={handlePrimaryChannel}
 						disabled={savingField === "channel"}
 					/>
@@ -461,7 +469,9 @@ function UpdateActions({
 		? t("settings.updates.channelSwitchUpdate", {
 			// Short form: "Restart to switch to Nightly (Pre-release)." reads as a
 			// parenthetical stuck mid-sentence. The suffix belongs in the picker.
-			channel: channelSwitch.channel === "nightly" ? t("settings.updates.channel.nightlyShort") : t("settings.updates.channel.stable"),
+			channel: channelSwitch.channel === "nightly" ? t("settings.updates.channel.nightlyShort")
+				: channelSwitch.channel === "rc" ? t("settings.updates.channel.rcShort")
+				: t("settings.updates.channel.stable"),
 		})
 		: null;
 
