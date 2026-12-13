@@ -5604,7 +5604,7 @@ func (m *Manager) ReconcileBackground(ctx context.Context) (resultErr error) {
 		m.statusRecoveryMu.Unlock()
 		m.startupBackgroundReconcileOnce.Do(func() { close(m.startupBackgroundReconcileDone) })
 	}()
-	m.retryTransferCleanup(ctx)
+	m.forkRetryTransferCleanup(ctx) // Fork: move disabled (FORK.md).
 	for _, interrupted := range m.startupTaskPreparations {
 		releaseWorkspaceGate := m.acquireWorkspaceGate(interrupted.ProjectID)
 		rec, ok, err := m.store.GetSession(ctx, interrupted.ID)

@@ -12,8 +12,9 @@ import (
 // receive, commit or start a session or project move between computers
 // (upstream #11233). While forkmove.Enabled is false they refuse before
 // routing, so no transfer row, archive or worktree change happens, on loopback
-// and on the LAN listener alike. Reads of move state and the cancel routes
-// stay open, so an old or stuck move can still be seen and cancelled.
+// and on the LAN listener alike. The cancel routes are gated as well, since
+// they can delete transfer files; reads of move state and clearing an agent's
+// move request stay open.
 // "*" matches one path segment (a session, project or transfer id).
 var forkMoveGatedRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/v1/sessions/*/transfer/prepare"},
@@ -24,6 +25,11 @@ var forkMoveGatedRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/v1/sessions/*/move"},
 	{http.MethodPost, "/api/v1/sessions/*/move-request"},
 	{http.MethodPost, "/api/v1/projects/*/move"},
+	// The cancels can delete transfer files (CancelTransfer, CancelReceive)
+	// or reach them (CancelHostMove), so they are off too.
+	{http.MethodPost, "/api/v1/sessions/*/transfer/cancel"},
+	{http.MethodPost, "/api/v1/sessions/transfer/*/cancel"},
+	{http.MethodDelete, "/api/v1/sessions/*/move"},
 }
 
 func forkMoveDisabled(next http.Handler) http.Handler {

@@ -97,8 +97,8 @@ func forkMoveRouterChains(calls *[]string) map[string]http.Handler {
 	}
 }
 
-// Every route that prepares, sends, receives, commits or starts a session or
-// project move refuses with MOVE_DISABLED_IN_FORK before any move service runs,
+// Every route that prepares, sends, receives, commits, starts or cancels a
+// session or project move refuses with MOVE_DISABLED_IN_FORK before any move service runs,
 // on loopback and through the LAN listener chain, including an id with an
 // encoded slash and a trailing slash.
 func TestForkMoveDisabledRefusesEveryMoveEntryRoute(t *testing.T) {
@@ -116,6 +116,9 @@ func TestForkMoveDisabledRefusesEveryMoveEntryRoute(t *testing.T) {
 		{http.MethodPost, "/api/v1/sessions/a%2Fb/move"},
 		{http.MethodPost, "/api/v1/sessions/s-1/move-request"},
 		{http.MethodPost, "/api/v1/projects/p-1/move"},
+		{http.MethodPost, "/api/v1/sessions/s-1/transfer/cancel"},
+		{http.MethodPost, "/api/v1/sessions/transfer/t-1/cancel"},
+		{http.MethodDelete, "/api/v1/sessions/s-1/move"},
 	}
 	var calls []string
 	for name, handler := range forkMoveRouterChains(&calls) {
@@ -142,13 +145,12 @@ func TestForkMoveDisabledRefusesEveryMoveEntryRoute(t *testing.T) {
 	}
 }
 
-// Reads of move state and the cancel routes stay open, so an old or stuck move
-// can still be seen and cancelled; this also proves the fake above is wired,
-// so the zero-call check in the refusal test is meaningful.
-func TestForkMoveDisabledKeepsStateAndCancelRoutesOpen(t *testing.T) {
+// Reads of move state and clearing an agent's move request stay open; this
+// also proves the fake above is wired, so the zero-call check in the refusal
+// test is meaningful.
+func TestForkMoveDisabledKeepsStateReadsOpen(t *testing.T) {
 	open := []struct{ method, path, call string }{
 		{http.MethodGet, "/api/v1/sessions/s-1/move", "HostMove"},
-		{http.MethodDelete, "/api/v1/sessions/s-1/move", "CancelHostMove"},
 		{http.MethodGet, "/api/v1/projects/p-1/move", "ProjectMove"},
 		{http.MethodGet, "/api/v1/sessions/s-1/move-request", "PendingMoveRequest"},
 		{http.MethodDelete, "/api/v1/sessions/s-1/move-request", "ClearMoveRequest"},

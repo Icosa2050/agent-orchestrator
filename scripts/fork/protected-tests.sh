@@ -114,6 +114,7 @@ backend_tests='
 ./internal/cli ^TestForkUpdate 2
 ./internal/httpd ^TestForkMoveDisabled 3
 ./internal/cli ^TestForkMoveDisabled 2
+./internal/session_manager ^TestForkMoveDisabled 2
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }

@@ -30,7 +30,7 @@ are no blind syncs.
 | Telemetry opt-out: the `telemetry_opt_out` marker file next to the install id must keep stopping export: daemon and renderer PostHog, usage/session telemetry, and daemon and Electron Sentry, whatever `telemetry_policy.json` says. | `backend/internal/adapters/telemetry/optout.go`, `identity.go`, `backend/internal/daemon/fork_sentry_optout.go`, `frontend/src/main/telemetry-identity.ts`, `frontend/src/main/sentry-main.ts` | `TestOptOut*` in `./internal/adapters/telemetry` and `./internal/daemon`, `telemetry-identity.test.ts`, `sentry-main.test.ts` |
 | Sessions and worktrees are kept by default. Upstream #7440 added a daemon pass that deletes archived sessions after `session_retention_days`; the default must stay 0 (keep), and the cleanup reconcile must never remove a worktree the user did not accept for cleanup. | `backend/internal/storage/sqlite/migrations/20261030182857237_session_retention.sql`, `backend/internal/service/session/service.go` (`DeleteExpired`), `backend/internal/session_manager/workspace_cleanup.go` | `TestForkSessionRetentionDefaultsToKeep` in `./internal/storage/sqlite/store`, `TestDeleteExpired*` in `./internal/service/session` |
 | Sentry DSNs stay empty in dev builds. Production defaults may only be used when `isDev` is false, and `AO_SENTRY_DSN=""` / `AO_ELECTRON_SENTRY_DSN=""` must keep disabling them. | `frontend/src/shared/sentry-config.ts`, `frontend/src/main/sentry-main.ts`, `frontend/src/main.ts`, `backend/internal/config/config.go`, `backend/internal/observe/sentryobs/` | `sentry-config.test.ts`, `sentry-main.test.ts` |
-| Moving sessions and projects between computers is **off** (upstream #11233 and project move; see "Move disabled"). Every entry point refuses with `MOVE_DISABLED_IN_FORK` before any transfer row, archive or worktree change: the daemon routes that prepare, send, receive, commit or start a move, `ao session move` / `ao project move`, and the desktop `remotes:startMove` IPC; the desktop offers no host or project move targets. | `backend/internal/forkmove/`, `backend/internal/httpd/fork_move_disabled.go`, `router.go`, `backend/internal/cli/fork_move_disabled.go`, `session_move.go`, `project_move.go`, `frontend/src/shared/fork-move.ts`, `frontend/src/main/remotes-main.ts`, `frontend/src/renderer/hooks/useMoveSession.ts` | `TestForkMoveDisabled*` in `./internal/httpd` and `./internal/cli`, `fork-move-disabled.test.ts`, `fork-move-disabled-targets.test.tsx` |
+| Moving sessions and projects between computers is **off** (upstream #11233 and project move; see "Move disabled"). Every entry point refuses with `MOVE_DISABLED_IN_FORK` before any transfer row, archive or worktree change: the daemon routes that prepare, send, receive, commit or start a move, `ao session move` / `ao project move`, and the desktop `remotes:startMove` IPC; the desktop offers no host or project move targets. | `backend/internal/forkmove/`, `backend/internal/httpd/fork_move_disabled.go`, `router.go`, `backend/internal/session_manager/fork_move_disabled.go`, `manager.go`, `backend/internal/cli/fork_move_disabled.go`, `session_move.go`, `project_move.go`, `frontend/src/shared/fork-move.ts`, `frontend/src/main/remotes-main.ts`, `frontend/src/renderer/hooks/useMoveSession.ts` | `TestForkMoveDisabled*` in `./internal/httpd`, `./internal/cli` and `./internal/session_manager`, `fork-move-disabled.test.ts`, `fork-move-disabled-targets.test.tsx` |
 
 The upstream desktop minimum-version check must not run on fork startup. Its
 remote policy can otherwise force a local app to quit. `fork-version-floor.test.ts`
@@ -756,11 +756,18 @@ issues" (`Fork: move disabled` markers, counted by the guard):
   `POST sessions/{id}/transfer/prepare`, `GET sessions/{id}/transfer/{t}/archive`,
   `PUT sessions/transfer/{t}/archive`, `POST sessions/transfer/receive`,
   `POST sessions/{id}/transfer/commit`, `POST sessions/{id}/move`,
-  `POST sessions/{id}/move-request` (the agent's ask to move) and
-  `POST projects/{id}/move`. Reads of move state and the cancel routes stay
-  open, so an old or stuck move can be seen and cancelled.
+  `POST sessions/{id}/move-request` (the agent's ask to move),
+  `POST projects/{id}/move`, and the cancels, which can delete transfer files:
+  `POST sessions/{id}/transfer/cancel`, `POST sessions/transfer/{t}/cancel`
+  and `DELETE sessions/{id}/move`. Reads of move state and clearing an agent's
+  move request stay open.
+- Startup: `ReconcileBackground` does not replay an interrupted move's cleanup
+  (`retryTransferCleanup` calls `CommitTransfer` outside the HTTP gate and
+  force-removes the worktree). Transfer folders, `cleanup.json` markers and
+  worktrees an earlier build left stay as they are; one line is logged
+  (`session_manager/fork_move_disabled.go`).
 - CLI: `ao session move` / `ao project move` exit 5 before resolving a host;
-  `--status` and `--cancel` still work.
+  `--status` still works, `--cancel` is refused by the daemon.
 - Desktop: `remotes:startMove` returns the 403 shape without calling the
   daemon, and `useMoveTargets` offers no targets, so the session menu's
   computers, the sidebar's Move project menu and the move banner's targets
@@ -774,8 +781,8 @@ To turn moving back on: set `forkmove.Enabled` (`backend/internal/forkmove`)
 and `FORK_MOVE_ENABLED` (`frontend/src/shared/fork-move.ts`) to true, then
 update the guard tests (`TestForkMoveDisabled*`, `fork-move-disabled*.test.*`)
 and this section. Upstream's own move tests keep running meanwhile: the CLI
-ones through a test-only bypass, `remotes-main.test.ts` with the switch mocked
-on.
+and controller ones through the test-only `forkmove.AllowInTests` (only test
+files may call it), `remotes-main.test.ts` with the switch mocked on.
 
 ## Sync 2026-12-13 additions
 

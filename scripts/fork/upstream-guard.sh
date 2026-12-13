@@ -69,6 +69,8 @@ backend/internal/cli/fork_update
 backend/internal/forkmove/
 backend/internal/httpd/fork_move_disabled
 backend/internal/cli/fork_move_disabled
+backend/internal/session_manager/fork_move_disabled
+backend/internal/httpd/controllers/fork_move_disabled
 frontend/src/shared/fork-move
 frontend/src/shared/cli-link
 frontend/src/main/session-deep-link
