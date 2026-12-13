@@ -54,7 +54,9 @@ func TestHiddenTopLevelCommands(t *testing.T) {
 			hidden = append(hidden, cmd.Name())
 		}
 	}
-	want := []string{"agent-process", "browser-host", "chat-host", "claude-login", "codex-login", "daemon", "dev", "hooks", "launch", "opencode-v2-auth", "pty-host", "remote-host", "unreal-provider"}
+	// Fork: the account commands cloud, hosts and login refuse in the Icosa
+	// build and are hidden from help (fork_account_cli.go).
+	want := []string{"agent-process", "browser-host", "chat-host", "claude-login", "cloud", "codex-login", "daemon", "dev", "hooks", "hosts", "launch", "login", "opencode-v2-auth", "pty-host", "remote-host", "unreal-provider"}
 	if !slices.Equal(hidden, want) {
 		t.Fatalf("hidden top-level commands = %v, want %v", hidden, want)
 	}
