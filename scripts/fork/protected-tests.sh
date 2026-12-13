@@ -110,6 +110,7 @@ backend_tests='
 ./internal/session_manager ^TestForkKeepSessionsOnMerge 2
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
 ./internal/adapters/workspace/gitworktree ^TestForkStash 2
+./internal/cli ^TestForkUpdate 2
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }

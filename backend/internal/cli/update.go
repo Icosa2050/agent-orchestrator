@@ -30,6 +30,9 @@ func newUpdateCommand(ctx *commandContext) *cobra.Command {
 			"comes with the Orchestrator app updates with the app instead.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := forkRefuseUpdate(); err != nil { // Fork: update seam (FORK.md).
+				return err
+			}
 			current, ok := ctx.installedByScript()
 			if !ok {
 				return errors.New("the CLI installer did not install this ao. If it came with the Orchestrator app, update the app")

@@ -761,6 +761,14 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   in" before any request, so the CLI cannot move to a manually paired remote.
   The desktop move (`remotes:startMove`) uses saved remotes and works. Not
   built; a fork follow-up if wanted.
+- **`ao update` refuses (PR #67 review).** Upstream's `ao update` downloads
+  OrchestratorInc's `install.sh` (or `setup-self-hosted.sh --upgrade` on a
+  self-hosted host) and runs it, which would replace a fork host's release and
+  bypass `forkRemoteHostUpdates`. The fork refuses first, with exit code 5 and
+  no version read, process or request (`cli/fork_update.go`,
+  `update.go`: `Fork: update seam`). Fork hosts update with Icosa releases
+  (the fleet updater). Upstream's `update_test.go` is replaced by
+  `TestForkUpdate*` (protected).
 - **Moves keep assume-unchanged edits (PR #67 review).** Upstream's
   `StashUncommitted` (used by session moves, #11233) trusted a clean
   `git status`, which hides edits to files marked assume-unchanged, so a move
