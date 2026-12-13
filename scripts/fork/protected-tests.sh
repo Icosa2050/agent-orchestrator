@@ -59,6 +59,7 @@ src/shared/web-download-match.test.ts 3
 src/main/linux-url-handler.test.ts 24
 src/renderer/lib/remote-host-removal.test.ts 9
 src/main/session-deep-link.test.ts 31
+src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
 '
 
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.

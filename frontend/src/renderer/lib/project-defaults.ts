@@ -34,7 +34,11 @@ export type ProjectDefaults = {
 };
 
 /** What onboarding's page shows before the person changes anything. */
-export const INITIAL_PROJECT_DEFAULTS: ProjectDefaults = { archiveOnMerge: true, review: true, assignedIssues: false, fixChecks: true, fixReviewComments: true };
+// Fork: retention seam (FORK.md, "Keep sessions on merge"). Archive-on-merge
+// starts off: saveProjectDefaults merges every onboarding page into these, so
+// an "on" here would reach every project added later even if the person never
+// opened the defaults page. fork-keep-on-merge-defaults.test.ts.
+export const INITIAL_PROJECT_DEFAULTS: ProjectDefaults = { archiveOnMerge: false, review: true, assignedIssues: false, fixChecks: true, fixReviewComments: true };
 
 const agentId = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 

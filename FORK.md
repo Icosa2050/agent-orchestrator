@@ -770,10 +770,13 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   archive-on-merge column to on (checked against #11127's migration). The
   guard's "Archive-on-merge default" section flags any upstream change that
   touches it. A sync that brings #11127 must keep the fork default off.
-  Note: onboarding's `INITIAL_PROJECT_DEFAULTS.archiveOnMerge: true`
-  (upstream #8945, on fork main since 2026-11-28) pre-checks the box for
-  projects created through the onboarding defaults page; that is a user
-  choice the page shows, left as is.
+  Onboarding's `INITIAL_PROJECT_DEFAULTS.archiveOnMerge` (upstream #8945)
+  starts off in the fork (`project-defaults.ts`, `Fork: retention seam`).
+  Upstream starts it on, and `saveProjectDefaults` merges every onboarding
+  page into those initial values, so saving only the agents page used to
+  store archive-on-merge on, and Add Project and the onboarding chat import
+  then created projects with `terminateOnPrMerge: true`.
+  `fork-keep-on-merge-defaults.test.ts` (protected) fails if it flips back.
 - **Telemetry events the fork never sends.** Even with usage analytics
   granted, these upstream additions never leave the machine
   (`Fork: telemetry seam`):

@@ -12,7 +12,7 @@ describe("project defaults", () => {
 
 	it("keeps what earlier pages saved when a later one saves its own", () => {
 		saveProjectDefaults({ orchestratorAgent: "codex", workerAgent: "claude-code" });
-		expect(readProjectDefaults()).toMatchObject({ orchestratorAgent: "codex", workerAgent: "claude-code", archiveOnMerge: true, fixChecks: true });
+		expect(readProjectDefaults()).toMatchObject({ orchestratorAgent: "codex", workerAgent: "claude-code", archiveOnMerge: false, fixChecks: true }); // Fork: keep sessions on merge.
 		saveProjectDefaults({ archiveOnMerge: false, fixReviewComments: false });
 		expect(readProjectDefaults()).toMatchObject({ orchestratorAgent: "codex", workerAgent: "claude-code", archiveOnMerge: false, fixReviewComments: false });
 	});
