@@ -720,6 +720,22 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   login/hosts/cloud files, `prompt.go`, the onboarding guide, the session link
   in `controllers/sessions.go` and `forge.config.ts`.
 
+## Updater stays off in the local build
+
+Upstream's updater rewrite (RC channel, `d372156`) added direct GitHub fetches
+next to electron-updater: the RC release list (`fetchPublishedReleases`), the
+prerelease/nightly yml discovery (`configureDirectPrereleaseFeed`), the Stable
+provider and the retirement poll. With `LOCAL_DISTRIBUTION` the updater is
+never constructed (`fork-updater-guard.ts`) and every public entry point
+returns first, so none of them run. Owner and repo would come from the bundled
+`app-update.yml`, baked as `Icosa2050/agent-orchestrator`. Protected:
+`fork-updater-guard.test.ts`, and two named tests in `auto-updater.test.ts`
+("fork local policy blocks every acquisition/install entry point before
+updater I/O"; "fork local build makes no network request from any updater
+entry point or channel", which spies on `fetch` and `http(s).request/get`
+across all eight entry points, all four channels and 48 hours of timers).
+`protected-tests.sh` rows can name one test that must pass.
+
 ## Lent computer use checks the chat's target
 
 Upstream's `Call` (`service/computeruse/computeruse.go`, #10515) forwards to a
@@ -763,6 +779,19 @@ reverted). The findings are to be reported upstream:
   (`MAX_RESULT_BYTES`, `maxRuntimeFrameBytes`), so a large screenshot fails
   with `BROWSER_RESULT_TOO_LARGE` after the action already ran, and a retry
   can repeat it (`service/computeruse/remote.go`). Not fixed in the fork.
+- Lent computer use, residual takeover race (PR #67 review): the fork's
+  target check (`forkCheckLentTarget`) runs before dispatch, but a Mac that
+  finishes a takeover in between still receives the call, because
+  `Broker.Execute` picks the current connection. Not fixed in the fork; a full
+  fix needs upstream lend/broker internals (about 55 lines):
+  `browserruntime/broker.go` gets an `ExecuteIf(ctx, accept func(net.Conn) bool, ...)`
+  checked under `b.mu` where the request is registered (`if b.conn == conn`),
+  so the request is pinned to the checked connection and a later takeover fails
+  it instead of redirecting it; `lend/lend.go` keeps a conn-to-Mac-host-ID map
+  (set in `ServeHTTP`, read without `l.mu` to avoid lock inversion) behind an
+  `ExecuteFor(macHostID)`; the fork passes the expected host ID from
+  `fork_lent_target.go` through `lentRequest` (optional interface, so upstream
+  test fakes stay unchanged), plus a protected race test.
 
 What refuses, with `MOVE_DISABLED_IN_FORK` and "Moving sessions between
 computers is turned off in this build until upstream fixes known data-loss

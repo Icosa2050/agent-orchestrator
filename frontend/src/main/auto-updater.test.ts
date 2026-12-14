@@ -5681,6 +5681,61 @@ it("fork local policy blocks every acquisition/install entry point before update
   }
 });
 
+// Fork: updater seam (FORK.md, "Updater stays off in the local build"). Upstream's
+// rewrite (#d372156) added direct GitHub fetches next to electron-updater: the
+// RC release list, the prerelease/nightly yml discovery, the Stable provider and
+// the retirement poll. With LOCAL_DISTRIBUTION, no entry point may make any
+// network request on any channel, even with a readable app-update.yml and after
+// the update timers would have fired.
+it("fork local build makes no network request from any updater entry point or channel", async () => {
+  vi.doMock("../shared/fork-identity", async (importOriginal) => ({ ...await importOriginal<typeof import("../shared/fork-identity")>(), LOCAL_DISTRIBUTION: true }));
+  const original = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+  const resourcesPath = mkdtempSync(nodePath.join(os.tmpdir(), "ao-fork-no-network-"));
+  writeFileSync(nodePath.join(resourcesPath, "app-update.yml"), "provider: github\nowner: Icosa2050\nrepo: agent-orchestrator\n");
+  Object.defineProperty(process, "resourcesPath", { configurable: true, value: resourcesPath });
+  const fetchSpy = vi.fn(async () => new Response("[]", { status: 200, headers: { "content-type": "application/json" } }));
+  vi.stubGlobal("fetch", fetchSpy);
+  const http = (await import("node:http")).default;
+  const https = (await import("node:https")).default;
+  const requests = [vi.spyOn(http, "request"), vi.spyOn(http, "get"), vi.spyOn(https, "request"), vi.spyOn(https, "get")];
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const channels = [
+      { settings: { enabled: true, channel: "latest" as const, nightlyAck: false, feature: null }, version: "0.15.9" },
+      { settings: { enabled: true, channel: "nightly" as const, nightlyAck: true, feature: null, macDifferentialUpdates: true }, version: "0.15.9-nightly.20261201" },
+      { settings: { enabled: true, channel: "rc" as const, nightlyAck: false, feature: null, rcReturnChannel: "latest" as const }, version: "0.15.9-rc.1" },
+      { settings: { enabled: true, channel: "latest" as const, nightlyAck: false, feature: { pr: 2270 } as unknown as UpdateSettings["feature"] }, version: "0.15.9-pr2270.1" },
+    ];
+    for (const { settings, version } of channels) {
+      const { module, autoUpdater } = await importAutoUpdater(settings as UpdateSettings, { version, isPackaged: true });
+      await module.startAutoUpdates("/unused");
+      await module.ensureUpdatePrefs("/unused");
+      await module.setUpdateSettings("/unused", settings as UpdateSettings);
+      await module.checkForUpdatesNow("/unused");
+      await module.returnToHome("/unused");
+      await module.downloadUpdateNow();
+      await module.setMacDifferentialUpdates("/unused", true);
+      await module.quitAndInstallUpdate();
+      expect(module.getUpdateStatus()).toEqual({ state: "unsupported", message: "Updates managed locally" });
+      // Periodic checks and the retirement poll would have fired by now.
+      await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+      expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+      expect(autoUpdater.setFeedURL).not.toHaveBeenCalled();
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    for (const spy of requests) expect(spy).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    for (const spy of requests) spy.mockRestore();
+    vi.unstubAllGlobals();
+    if (original) Object.defineProperty(process, "resourcesPath", original);
+    else delete (process as { resourcesPath?: string }).resourcesPath;
+    rmSync(resourcesPath, { recursive: true, force: true });
+    // Restore the file-level mock (LOCAL_DISTRIBUTION: false), as the test above does.
+    vi.doMock("../shared/fork-identity", async (importOriginal) => ({ ...await importOriginal<typeof import("../shared/fork-identity")>(), LOCAL_DISTRIBUTION: false }));
+  }
+});
+
 // Release Candidate channel (Developer Mode only). Fixtures mirror the GitHub
 // releases API as observed on 2026-12-08: published RCs (v0.15.8-rc.1 through
 // v0.15.10-rc.1) are prereleases WITHOUT rc*.yml manifests, Stable and Nightly
