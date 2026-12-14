@@ -34,7 +34,11 @@ export type ProjectDefaults = {
 };
 
 /** What onboarding's page shows before the person changes anything. */
-export const INITIAL_PROJECT_DEFAULTS: ProjectDefaults = { archiveOnMerge: true, review: true, assignedIssues: false, fixChecks: true, fixReviewComments: true };
+// Fork: retention seam (FORK.md, "Keep sessions on merge"). Archive-on-merge
+// starts off: saveProjectDefaults merges every onboarding page into these, so
+// an "on" here would reach every project added later even if the person never
+// opened the defaults page. fork-keep-on-merge-defaults.test.ts.
+export const INITIAL_PROJECT_DEFAULTS: ProjectDefaults = { archiveOnMerge: false, review: true, assignedIssues: false, fixChecks: true, fixReviewComments: true };
 
 const agentId = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 
@@ -81,6 +85,19 @@ export function projectDefaultsConfig(defaults: ProjectDefaults | null, fallback
 		autoInjectCI: defaults.fixChecks,
 		autoInjectReview: defaults.fixReviewComments,
 		...(defaults.review ? { autoReview: true, ...(reviewer ? { reviewers: [{ harness: reviewer }] } : {}) } : {}),
+	};
+}
+
+/** The config a project added outside Add Project starts with, from the
+ * choices alone: their agents too, which Add Project picks for itself
+ * (createProjectConfig). Used by onboarding's chat import. */
+export function chosenProjectConfig(defaults: ProjectDefaults | null): Partial<ProjectConfig> {
+	if (!defaults) return {};
+	const agent = (id: string) => ({ agent: id as components["schemas"]["RoleOverride"]["agent"] });
+	return {
+		...(defaults.workerAgent ? { worker: agent(defaults.workerAgent) } : {}),
+		...(defaults.orchestratorAgent ? { orchestrator: agent(defaults.orchestratorAgent) } : {}),
+		...projectDefaultsConfig(defaults),
 	};
 }
 

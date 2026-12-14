@@ -88,6 +88,14 @@ describe("registerSessionProtocol", () => {
 	// Fork: scheme seam (FORK.md, M7): only icosa-orchestrator:// is registered.
 	it("never claims ao://, even for a packaged app", () => {
 		expect(registerSessionProtocol(true)).toBe(false);
+		expect(registerSessionProtocol(true, false)).toBe(false);
+		expect(registerSessionProtocol(true, true)).toBe(false);
+		expect(electron.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+	});
+
+	it("leaves an AppImage's claim to its own desktop entry", () => {
+		// Fork: the AppImage entry carries icosa-orchestrator only (linux-url-handler.ts).
+		expect(registerSessionProtocol(true, true)).toBe(false);
 		expect(electron.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
 	});
 

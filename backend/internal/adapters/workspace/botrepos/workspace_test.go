@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors/errorstest"
 )
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -21,39 +24,6 @@ func git(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 	return strings.TrimSpace(string(out))
-}
-
-// worktreeList is `git worktree list` with its paths in the OS's form. Git
-// prints C:/... on Windows, so comparing it with filepath paths (C:\...)
-// failed every positive check and passed every negative one vacuously.
-// Fork: test fix (FORK.md, sync 2026-12-07 pass 2).
-func worktreeList(t *testing.T, dir string) string {
-	t.Helper()
-	return filepath.FromSlash(git(t, dir, "worktree", "list"))
-}
-
-// listed reports whether a worktree list names path, as given or with its
-// existing part resolved: Windows runners give t.TempDir an 8.3 short name
-// (RUNNER~1) while git prints the long one. Fork: test fix (FORK.md).
-func listed(list, path string) bool {
-	return strings.Contains(list, path) || strings.Contains(list, resolvedPath(path))
-}
-
-// resolvedPath resolves the deepest existing ancestor of p (a removed folder
-// keeps its resolved parent) and rejoins the rest.
-func resolvedPath(p string) string {
-	rest := ""
-	for dir := filepath.Clean(p); ; {
-		if r, err := filepath.EvalSymlinks(dir); err == nil {
-			return filepath.Join(r, rest)
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return p
-		}
-		rest = filepath.Join(filepath.Base(dir), rest)
-		dir = parent
-	}
 }
 
 // newRepo makes a clone with one commit on main.
@@ -73,6 +43,34 @@ func newRepo(t *testing.T, name string) string {
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-q", "-m", "v1")
 	return dir
+}
+
+func canonicalPath(p string) string {
+	p = filepath.Clean(p)
+	var tail []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return filepath.ToSlash(resolved)
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return filepath.ToSlash(p)
+		}
+		tail = append(tail, filepath.Base(p))
+		p = parent
+	}
+}
+
+func worktreeListHas(list, dir string) bool {
+	haystack := filepath.ToSlash(list)
+	needle := canonicalPath(dir)
+	if runtime.GOOS == "windows" {
+		return strings.Contains(strings.ToLower(haystack), strings.ToLower(needle))
+	}
+	return strings.Contains(haystack, needle)
 }
 
 func commit(t *testing.T, repo, content string) {
@@ -125,7 +123,7 @@ func TestWorkerGetsABranchPerRepoInsideItsSessionFolder(t *testing.T) {
 	if _, err := os.Stat(folder); !os.IsNotExist(err) {
 		t.Fatalf("session folder still there: %v", err)
 	}
-	if list := worktreeList(t, web); listed(list, folder) {
+	if list := git(t, web, "worktree", "list"); worktreeListHas(list, folder) {
 		t.Fatalf("worktree still registered:\n%s", list)
 	}
 	// The branch outlives the worktree; the work on it is kept.
@@ -225,8 +223,8 @@ func TestDestroyBotRemovesEverySessionAndUnregistersWorktrees(t *testing.T) {
 	if _, err := os.Stat(wip); err != nil {
 		t.Fatalf("uncommitted work lost: %v", err)
 	}
-	list := worktreeList(t, web)
-	if listed(list, home) || !listed(list, worker) || !listed(list, other) {
+	list := git(t, web, "worktree", "list")
+	if worktreeListHas(list, home) || !worktreeListHas(list, worker) || !worktreeListHas(list, other) {
 		t.Fatalf("worktrees after a delete that kept the dirty worker:\n%s", list)
 	}
 
@@ -239,7 +237,7 @@ func TestDestroyBotRemovesEverySessionAndUnregistersWorktrees(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(home)); !os.IsNotExist(err) {
 		t.Fatalf("bot folder still there: %v", err)
 	}
-	if list := worktreeList(t, web); listed(list, worker) || !listed(list, other) {
+	if list := git(t, web, "worktree", "list"); worktreeListHas(list, worker) || !worktreeListHas(list, other) {
 		t.Fatalf("worktrees after the clean delete:\n%s", list)
 	}
 	if kept, err := w.DestroyBot(ctx, "bot-1"); err != nil || len(kept) != 0 {
@@ -330,7 +328,7 @@ func TestReconcileDropsStaleCopiesAndEnsureReportsNewOnes(t *testing.T) {
 	if !w.isWorktreeOf(ctx, filepath.Join(folder, "web"), other) {
 		t.Fatal("web copy does not come from the new clone")
 	}
-	if listed(worktreeList(t, api), folder) {
+	if worktreeListHas(git(t, api, "worktree", "list"), folder) {
 		t.Fatal("removed copy still registered with api")
 	}
 }
@@ -498,7 +496,7 @@ func TestDestroyKeepsAFolderHoldingTheAgentsOwnWork(t *testing.T) {
 		t.Fatalf("Destroy with a repo the agent made: %v", err)
 	}
 	// Nothing was torn down while the folder was kept.
-	if !listed(worktreeList(t, web), folder) {
+	if !worktreeListHas(git(t, web, "worktree", "list"), folder) {
 		t.Fatal("the placed worktree was removed from a kept folder")
 	}
 	if _, err := os.Stat(filepath.Join(folder, ".claude")); err != nil {
@@ -514,7 +512,7 @@ func TestDestroyKeepsAFolderHoldingTheAgentsOwnWork(t *testing.T) {
 	if _, err := os.Stat(folder); !os.IsNotExist(err) {
 		t.Fatalf("folder still there: %v", err)
 	}
-	if listed(worktreeList(t, web), folder) {
+	if worktreeListHas(git(t, web, "worktree", "list"), folder) {
 		t.Fatal("worktree still registered")
 	}
 }
@@ -680,7 +678,7 @@ func TestDestroyRemovesStagedAttachments(t *testing.T) {
 	if _, err := os.Stat(folder); !os.IsNotExist(err) {
 		t.Fatalf("folder still there: %v", err)
 	}
-	if listed(worktreeList(t, web), folder) {
+	if worktreeListHas(git(t, web, "worktree", "list"), folder) {
 		t.Fatal("worktree still registered")
 	}
 }
@@ -920,4 +918,55 @@ func TestWriteReposFileFailureKeepsAnEarlierClaim(t *testing.T) {
 	if err := w.Destroy(context.Background(), folder, false); err != nil {
 		t.Fatalf("Destroy of the home folder: %v", err)
 	}
+}
+
+func TestObjectiveFileIsOrchestratorsOnlyWhereItWroteIt(t *testing.T) {
+	ctx := context.Background()
+	web := newRepo(t, "web")
+	w := New(filepath.Join(t.TempDir(), "bots"))
+
+	home, _ := w.SessionDir("bot-1", "home")
+	if err := w.WriteObjectiveFile(home, []byte("# Objective\n\nShip v1\n")); err != nil {
+		t.Fatalf("WriteObjectiveFile: %v", err)
+	}
+	path := filepath.Join(home, ObjectiveFile)
+	if err := os.WriteFile(path, []byte("edited by the agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteObjectiveFile(home, []byte("# Objective\n\nShip v2\n")); err != nil {
+		t.Fatalf("WriteObjectiveFile again: %v", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "# Objective\n\nShip v2\n" {
+		t.Fatalf("OBJECTIVE.md = %q after a rewrite", got)
+	}
+	if err := os.WriteFile(filepath.Join(home, objectiveFileTemp+"1"), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Destroy(ctx, home, false); err != nil {
+		t.Fatalf("Destroy with OBJECTIVE.md: %v", err)
+	}
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatalf("home folder still there: %v", err)
+	}
+
+	worker, _ := w.SessionDir("bot-1", "worker")
+	if _, err := w.Ensure(ctx, worker, []Repo{{Name: "web", Path: web, Ref: "main", Branch: "w-objective"}}); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	mine := filepath.Join(worker, ObjectiveFile)
+	if err := os.WriteFile(mine, []byte("my notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Destroy(ctx, worker, false); !errors.Is(err, ErrDirty) {
+		t.Fatalf("Destroy with a worker's OBJECTIVE.md: err = %v, want ErrDirty", err)
+	}
+	if got, err := os.ReadFile(mine); err != nil || string(got) != "my notes\n" {
+		t.Fatalf("worker's OBJECTIVE.md = %q, %v; want it kept", got, err)
+	}
+}
+
+func TestErrorOriginStack(t *testing.T) {
+	_, err := New(t.TempDir()).BotDir("../escape")
+	errorstest.RequireStackless(t, ErrDirty)
+	errorstest.RequireOriginStack(t, err, "adapters/workspace/botrepos")
 }

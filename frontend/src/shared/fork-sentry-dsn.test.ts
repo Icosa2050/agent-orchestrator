@@ -24,6 +24,8 @@ it("no Icosa version resolves a Sentry DSN, even with AO_PUBLISHED_BUILD=1", () 
 	const body = main.slice(main.indexOf("export function electronMainSentryDsn"));
 	expect(body.indexOf('if (!isPublishedSentryBuild(version, isDev)) return "";')).toBeGreaterThan(0);
 	expect(body.indexOf('if (!isPublishedSentryBuild(version, isDev)) return "";')).toBeLessThan(body.indexOf("DEFAULT_ELECTRON_SENTRY_DSN"));
+	// Sync 2026-12-13: upstream added a nightly DSN; it sits behind the same gate.
+	expect(body.indexOf('if (!isPublishedSentryBuild(version, isDev)) return "";')).toBeLessThan(body.indexOf("NIGHTLY_ELECTRON_SENTRY_DSN"));
 });
 
 it("without the published-build flag no version resolves a DSN", () => {

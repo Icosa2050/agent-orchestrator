@@ -72,6 +72,7 @@ func NewRouterWithControl(cfg config.Config, log *slog.Logger, termMgr *terminal
 	gate := newAccessGate(deps.Access, r, deps.Sessions)
 	api.access.Check = gate.check
 	r.Use(gate.middleware)
+	r.Use(forkMoveDisabled) // Fork: move disabled (FORK.md)
 	// Account-management and computer-use routes retain their exact
 	// renderer-only boundary, even for authenticated LAN callers, and so do
 	// mobile controls. Check before CORS can answer a preflight.

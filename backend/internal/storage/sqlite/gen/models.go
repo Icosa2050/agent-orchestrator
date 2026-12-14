@@ -227,6 +227,7 @@ type AppSetting struct {
 	SkillSharing         bool
 	BotsExperience       bool
 	Canvas               bool
+	ClaudeInChrome       string
 }
 
 type Automation struct {
@@ -255,6 +256,8 @@ type Automation struct {
 	HookFilters         string
 	HookDedupeKey       string
 	ContinueSession     bool
+	OwnerID             string
+	OwnerName           string
 }
 
 type AutomationRun struct {
@@ -530,6 +533,7 @@ type ConversationTurn struct {
 	ArtifactsJson         string
 	ReleasedAfterSequence sql.NullInt64
 	ReleasedRank          sql.NullInt64
+	ProviderSwitchJson    string
 }
 
 type DeletedSessionAccountUsage struct {
@@ -762,6 +766,7 @@ type Report struct {
 	LastError              string
 	DeliveryBatchID        string
 	UnacknowledgedAttempts int64
+	TargetSessionID        string
 }
 
 type ReportOutput struct {
@@ -926,6 +931,8 @@ type Session struct {
 	BotID                            *domain.BotID
 	BotRepoID                        *domain.BotRepoID
 	ParentSessionID                  *domain.SessionID
+	OwnerID                          string
+	OwnerName                        string
 }
 
 type SessionAgentAccount struct {
@@ -1080,6 +1087,16 @@ type SessionTerminalTurn struct {
 	AgentResponse   string
 	RequestedAt     time.Time
 	RespondedAt     sql.NullTime
+}
+
+type SessionTransfer struct {
+	SessionID     string
+	TransferID    string
+	DestHostID    string
+	DestLabel     string
+	DestProjectID string
+	DestSessionID string
+	CreatedAt     time.Time
 }
 
 type SessionVersionMove struct {

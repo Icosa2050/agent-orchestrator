@@ -299,8 +299,6 @@ func TestE2E_SpawnAndProjectAddDTORoundTrip(t *testing.T) {
 		}
 
 		got := projects.added
-		// Fork: Windows test fix (FORK.md). The CLI resolves --path with
-		// filepath.Abs, which gives "/repo/mer" a drive on Windows.
 		wantPath, _ := filepath.Abs("/repo/mer")
 		if got.Path != wantPath {
 			t.Errorf("Path = %q, want %q", got.Path, wantPath)

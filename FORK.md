@@ -30,6 +30,7 @@ are no blind syncs.
 | Telemetry opt-out: the `telemetry_opt_out` marker file next to the install id must keep stopping export: daemon and renderer PostHog, usage/session telemetry, and daemon and Electron Sentry, whatever `telemetry_policy.json` says. | `backend/internal/adapters/telemetry/optout.go`, `identity.go`, `backend/internal/daemon/fork_sentry_optout.go`, `frontend/src/main/telemetry-identity.ts`, `frontend/src/main/sentry-main.ts` | `TestOptOut*` in `./internal/adapters/telemetry` and `./internal/daemon`, `telemetry-identity.test.ts`, `sentry-main.test.ts` |
 | Sessions and worktrees are kept by default. Upstream #7440 added a daemon pass that deletes archived sessions after `session_retention_days`; the default must stay 0 (keep), and the cleanup reconcile must never remove a worktree the user did not accept for cleanup. | `backend/internal/storage/sqlite/migrations/20261030182857237_session_retention.sql`, `backend/internal/service/session/service.go` (`DeleteExpired`), `backend/internal/session_manager/workspace_cleanup.go` | `TestForkSessionRetentionDefaultsToKeep` in `./internal/storage/sqlite/store`, `TestDeleteExpired*` in `./internal/service/session` |
 | Sentry DSNs stay empty in dev builds. Production defaults may only be used when `isDev` is false, and `AO_SENTRY_DSN=""` / `AO_ELECTRON_SENTRY_DSN=""` must keep disabling them. | `frontend/src/shared/sentry-config.ts`, `frontend/src/main/sentry-main.ts`, `frontend/src/main.ts`, `backend/internal/config/config.go`, `backend/internal/observe/sentryobs/` | `sentry-config.test.ts`, `sentry-main.test.ts` |
+| Moving sessions and projects between computers is **off** (upstream #11233 and project move; see "Move disabled"). Every entry point refuses with `MOVE_DISABLED_IN_FORK` before any transfer row, archive or worktree change: the daemon routes that prepare, send, receive, commit or start a move, `ao session move` / `ao project move`, and the desktop `remotes:startMove` IPC; the desktop offers no host or project move targets. | `backend/internal/forkmove/`, `backend/internal/httpd/fork_move_disabled.go`, `router.go`, `backend/internal/session_manager/fork_move_disabled.go`, `manager.go`, `backend/internal/cli/fork_move_disabled.go`, `session_move.go`, `project_move.go`, `frontend/src/shared/fork-move.ts`, `frontend/src/main/remotes-main.ts`, `frontend/src/renderer/hooks/useMoveSession.ts` | `TestForkMoveDisabled*` in `./internal/httpd`, `./internal/cli` and `./internal/session_manager`, `fork-move-disabled.test.ts`, `fork-move-disabled-targets.test.tsx` |
 
 The upstream desktop minimum-version check must not run on fork startup. Its
 remote policy can otherwise force a local app to quit. `fork-version-floor.test.ts`
@@ -42,7 +43,9 @@ or nightly ones. Developer Mode keeps its default of off; upstream removed the
 experimental Windows tab (#9395, sync 2026-12-07) and the fork follows; Teams
 stays off. Watch `routes/_shell.usage.tsx`,
 the Usage rows in `Sidebar.tsx` and `lib/command-palette.ts`, and
-`lib/build-channel.ts`; `fork-local-usage.test.tsx` protects them.
+`lib/build-channel.ts` (upstream dropped its palette gate in the
+2026-12-13 sync, so the palette is on for every build);
+`fork-local-usage.test.tsx` protects them.
 
 Artifact Publish is also protected: desktop `cloudShare:publish` and Cloud requests must refuse signed-out calls before uploading or contacting the control plane. Manual credentials cannot be linked through the desktop Cloud API; link a machine explicitly from its own CLI if desired.
 
@@ -569,7 +572,9 @@ Pass 1 merges upstream `20e0dbc615` (#9639); pass 2 brings the rest.
   well (`/api/v1/remote-computer-use`), on top of upstream's device-only
   controller check. `TestForkRemoteComputerUseRequiresDeviceCredential`,
   upstream `TestRemoteComputerUse*`. The desktop's "Run computer use on"
-  (`remotes:setComputerUseTarget`) works signed out for manual hosts.
+  works signed out for manual hosts (since the 2026-12-13 sync through
+  upstream's lend model, `remotes:setLend`; `remotes:setComputerUseTarget`
+  is gone).
 - **Limit history accepts any provider.** Upstream #9394 records Agy limit
   readings; fork migration `20261207095025799_fork_agent_limit_periods_any_provider`
   relaxes the CHECK on `agent_limit_periods`/`agent_limit_days`, which
@@ -714,3 +719,227 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
 - Guard: `upstream-guard.sh` protects `httpd/auth.go`, the CLI
   login/hosts/cloud files, `prompt.go`, the onboarding guide, the session link
   in `controllers/sessions.go` and `forge.config.ts`.
+
+## Updater stays off in the local build
+
+Upstream's updater rewrite (RC channel, `d372156`) added direct GitHub fetches
+next to electron-updater: the RC release list (`fetchPublishedReleases`), the
+prerelease/nightly yml discovery (`configureDirectPrereleaseFeed`), the Stable
+provider and the retirement poll. With `LOCAL_DISTRIBUTION` the updater is
+never constructed (`fork-updater-guard.ts`) and every public entry point
+returns first, so none of them run. Owner and repo would come from the bundled
+`app-update.yml`, baked as `Icosa2050/agent-orchestrator`. Protected:
+`fork-updater-guard.test.ts`, and two named tests in `auto-updater.test.ts`
+("fork local policy blocks every acquisition/install entry point before
+updater I/O"; "fork local build makes no network request from any updater
+entry point or channel", which spies on `fetch` and `http(s).request/get`
+across all eight entry points, all four channels and 48 hours of timers).
+`protected-tests.sh` rows can name one test that must pass.
+
+## Lent computer use checks the chat's target
+
+Upstream's `Call` (`service/computeruse/computeruse.go`, #10515) forwards to a
+lending Mac before `checkTarget` runs, so a chat set up on Mac A would send its
+clicks and keystrokes, with A's coordinates and window IDs, to Mac B once B
+lends its screen. The fork applies the same check to the lender
+(`fork_lent_target.go`, `Fork: lend seam` in `Call`): a nonempty target that is
+not the lending Mac's host ID is refused with `COMPUTER_USE_TARGET_CHANGED`
+before anything is sent; an empty target and the lender's own host ID pass.
+`TestForkLentCallChecksTheChatTarget` (protected). An upstream fix candidate.
+
+## Move disabled
+
+Upstream's session move between computers (#11233) and project move are
+**turned off** in the fork (owner decision on the PR #67 review, 2026-12-13).
+The fork does not patch upstream's move code: `gitworktree/workspace.go`,
+`gitworktree/transfer.go`, `session_manager/transfer.go`,
+`service/session/host_move.go` and `service/session/project_move.go` stay
+byte-identical to upstream (the earlier assume-unchanged fix `163462abf3` was
+reverted). The findings are to be reported upstream:
+
+- A move can lose work: edits to `--skip-worktree` or assume-unchanged files,
+  and new files hidden by `status.showUntrackedFiles=no`, are not sent, and
+  the source worktree is removed.
+- Replaying a failed cleanup force-removes the worktree, including the ignored
+  files the backup step was meant to save; a late cancel can delete
+  `cleanup.json` (or another session's pending archive) when the store
+  deleted no row.
+- A retry after a lost destination reply can run the session on both
+  computers (`TRANSFER_PENDING` rollback resumes the source unconfirmed).
+- Cancelling races the switch to "moving", so a cancelled move can go ahead.
+- Project move counts a session whose source commit failed as moved, and hands
+  issue intake to a destination project without checking its repository.
+- The bundle excludes commits found on any remote (`--remotes`), which a fresh
+  destination clone of `origin` cannot fetch.
+- The desktop passes a saved address without a scheme (`192.0.2.1:3011`) to the
+  daemon's identity check.
+- Lent computer use (upstream #10515, not a move finding, listed here for the
+  same upstream report): a lent call uses `remoteResult`'s 64 MiB response
+  budget, but the browser runtime link carries 8 MiB frames
+  (`MAX_RESULT_BYTES`, `maxRuntimeFrameBytes`), so a large screenshot fails
+  with `BROWSER_RESULT_TOO_LARGE` after the action already ran, and a retry
+  can repeat it (`service/computeruse/remote.go`). Not fixed in the fork.
+- Lent computer use, residual takeover race (PR #67 review): the fork's
+  target check (`forkCheckLentTarget`) runs before dispatch, but a Mac that
+  finishes a takeover in between still receives the call, because
+  `Broker.Execute` picks the current connection. Not fixed in the fork; a full
+  fix needs upstream lend/broker internals (about 55 lines):
+  `browserruntime/broker.go` gets an `ExecuteIf(ctx, accept func(net.Conn) bool, ...)`
+  checked under `b.mu` where the request is registered (`if b.conn == conn`),
+  so the request is pinned to the checked connection and a later takeover fails
+  it instead of redirecting it; `lend/lend.go` keeps a conn-to-Mac-host-ID map
+  (set in `ServeHTTP`, read without `l.mu` to avoid lock inversion) behind an
+  `ExecuteFor(macHostID)`; the fork passes the expected host ID from
+  `fork_lent_target.go` through `lentRequest` (optional interface, so upstream
+  test fakes stay unchanged), plus a protected race test.
+
+What refuses, with `MOVE_DISABLED_IN_FORK` and "Moving sessions between
+computers is turned off in this build until upstream fixes known data-loss
+issues" (`Fork: move disabled` markers, counted by the guard):
+
+- Daemon (`httpd/fork_move_disabled.go`, mounted in `router.go` after the
+  access gate, so loopback and the LAN listener both refuse; 403):
+  `POST sessions/{id}/transfer/prepare`, `GET sessions/{id}/transfer/{t}/archive`,
+  `PUT sessions/transfer/{t}/archive`, `POST sessions/transfer/receive`,
+  `POST sessions/{id}/transfer/commit`, `POST sessions/{id}/move`,
+  `POST sessions/{id}/move-request` (the agent's ask to move),
+  `POST projects/{id}/move`, and the cancels, which can delete transfer files:
+  `POST sessions/{id}/transfer/cancel`, `POST sessions/transfer/{t}/cancel`
+  and `DELETE sessions/{id}/move`. Reads of move state and clearing an agent's
+  move request stay open.
+- Startup: `ReconcileBackground` does not replay an interrupted move's cleanup
+  (`retryTransferCleanup` calls `CommitTransfer` outside the HTTP gate and
+  force-removes the worktree). Transfer folders, `cleanup.json` markers and
+  worktrees an earlier build left stay as they are; one line is logged
+  (`session_manager/fork_move_disabled.go`).
+- CLI: `ao session move` / `ao project move` exit 5 before resolving a host;
+  `--status` still works, `--cancel` is refused by the daemon.
+- Desktop: `remotes:startMove` returns the 403 shape without calling the
+  daemon, and `useMoveTargets` offers no targets, so the session menu's
+  computers, the sidebar's Move project menu and the move banner's targets
+  are hidden.
+
+Not covered: the older Orchestrator Cloud move (`controllers/session_moves.go`,
+export/import, unchanged by this sync and Cloud-only) is not part of the
+switch.
+
+To turn moving back on: set `forkmove.Enabled` (`backend/internal/forkmove`)
+and `FORK_MOVE_ENABLED` (`frontend/src/shared/fork-move.ts`) to true, then
+update the guard tests (`TestForkMoveDisabled*`, `fork-move-disabled*.test.*`)
+and this section. Upstream's own move tests keep running meanwhile: the CLI
+and controller ones through the test-only `forkmove.AllowInTests` (only test
+files may call it), `remotes-main.test.ts` with the switch mocked on.
+
+## Sync 2026-12-13 additions
+
+Pass 1 merges upstream `9a56cfeaa9` (#10819, merge `072bf9ae8f`, 19
+conflicts); pass 2 merges `d3781936bc` (#11248, merge `eadcd981ab`, 27
+conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
+
+- **Report lanes (upstream report coordinator rewrite).** Upstream claims
+  reports per `domain.ReportLane`. The fleet router now runs after the claim
+  (`deliverLane` → `routeClaimed`, `PreparePiggyback` → `routePiggyback`,
+  both `Fork: fleet seam`) and acknowledgement notes are lane-based. With no
+  active orchestrator a report stays pending and unclaimed (upstream's
+  defer-until-recipient rule); `TestForkReportRouter*` follow that.
+- **Linux URL handler and `ao-app://` (upstream #10834).** Upstream registers
+  `ao-app://` and `ao://` and writes an AppImage `.desktop` handler. The fork
+  registers only `icosa-orchestrator` there too: `linux-url-handler.ts`
+  writes `icosa-orchestrator.desktop` for that scheme only, `start.go`'s
+  `linuxURLSchemes` is `icosa-orchestrator` (`Fork: scheme seam`) and
+  `registerSessionProtocol` still returns false. Cloud sign-in callbacks
+  (`cloud-auth.ts`) use `icosa-orchestrator://` (they stay inert without an
+  account). `linux-url-handler.test.ts`, `session-deep-link.test.ts`.
+- **Remote hosts on upstream's lend model (#10515).** `remotes-main.ts` is
+  upstream's file with the manual-pairing rules re-applied: list, add,
+  update, connect, preview, agent browser, external links and loopback reach
+  work signed out for manual hosts (`requireOwnedHost`,
+  `refuseForeignCollision`), account sync never imports, prunes or links a
+  manual pairing, and lending works signed out. `remote-host-removal.ts`
+  deletes a host on Cloud only when it is account-linked (`accountLinked`),
+  never for a manual pairing. `remotes-main.test.ts` "(fork #14)",
+  `remote-host-removal.test.ts` "never contacts Cloud for a manual pairing".
+- **LAN listener: lend and move (upstream #10515, #11233).** `/api/v1/lend`
+  and the session/project move routes ride the LAN listener. An `aot_` agent
+  token is refused there (`AGENT_TOKEN_LOOPBACK_ONLY`) with or without
+  `UseAgentTokens`, no credential gets 401, a paired device passes; a move
+  POST over LAN never reaches its handler.
+  `TestForkLANLendAndMoveKeepTheLANRule` (protected). `/api/v1/lend` also
+  accepts the shared pairing password, as upstream; it is not device-grade.
+- **`ao session move` / `ao project move` from the CLI** resolve the target
+  through `resolveHost` (`cli/client.go`), which reads only the account
+  login's hosts, so even with moving on they could not reach a manually
+  paired remote. Moving is off in the fork for now (see "Move disabled").
+- **Upstream tests adapted to fork rules (sync CI).** Kimi accepts bypass
+  through its session modes, so `TestFailureOriginStack` uses accept-edits.
+  Helper-error consent needs a schema-3 policy (`TestHelperRecords...` also
+  checks that a schema-1 "on" file drops records). `TestLendRefusesAgentToken`
+  expects 401 `AGENT_TOKEN_LOOPBACK_ONLY`. `ao session move --host` is refused
+  as a remote write. The AppImage registers only `icosa-orchestrator`. Fork
+  `usage` commands are `markJSON` (own `--json` flags) and `ao cloud` is in
+  `jsonRefused` (`fork_json_refused.go`). The fork's `cloud`, `hosts` and
+  `login` are hidden commands. Fork files use `internal/errors`, as upstream's
+  lint now requires.
+- **Sidebar removal knows account hosts.** `useRemoteHosts` carries
+  `accountLinked`, so the sidebar deletes an account host from Cloud and
+  shows the "from your account" wording only for one; a manual pairing is only
+  forgotten here (`RemoteHostsSection.test.tsx`, `remote-host-retry.spec.ts`).
+- **`remote.aoCloud` follows upstream again.** An earlier sync kept the
+  pre-#7685 "AO Cloud" text for this key, which sits next to the fork #14
+  `remote.signInDescription`. It is not a fork string: every locale now uses
+  upstream's "Orchestrator Cloud" (`SessionContextMenuItems.bots.test.tsx`).
+  When resolving i18n conflicts around fork #14, take only
+  `remote.signInDescription` from the fork side.
+- **`ao update` refuses (PR #67 review).** Upstream's `ao update` downloads
+  OrchestratorInc's `install.sh` (or `setup-self-hosted.sh --upgrade` on a
+  self-hosted host) and runs it, which would replace a fork host's release and
+  bypass `forkRemoteHostUpdates`. The fork refuses first, with exit code 5 and
+  no version read, process or request (`cli/fork_update.go`,
+  `update.go`: `Fork: update seam`). Fork hosts update with Icosa releases
+  (the fleet updater). Upstream's `update_test.go` is replaced by
+  `TestForkUpdate*` (protected).
+- **Keep sessions on merge (upstream #11127, not merged yet).** The fork keeps
+  worker sessions open when their PR merges unless the user turns
+  archive-on-merge on per project or session. `TestForkKeepSessionsOnMergeByDefault`
+  pins `resolveTerminateOnPRMerge` and the seeded record to false for every
+  session kind with no setting; `TestForkKeepSessionsOnMergeMigrations` fails
+  if a migration backfills `terminate_on_pr_merge = 1` or defaults an
+  archive-on-merge column to on (checked against #11127's migration). The
+  guard's "Archive-on-merge default" section flags any upstream change that
+  touches it. A sync that brings #11127 must keep the fork default off.
+  Onboarding's `INITIAL_PROJECT_DEFAULTS.archiveOnMerge` (upstream #8945)
+  starts off in the fork (`project-defaults.ts`, `Fork: retention seam`).
+  Upstream starts it on, and `saveProjectDefaults` merges every onboarding
+  page into those initial values, so saving only the agents page used to
+  store archive-on-merge on, and Add Project and the onboarding chat import
+  then created projects with `terminateOnPrMerge: true`.
+  `fork-keep-on-merge-defaults.test.ts` (protected) fails if it flips back.
+- **Telemetry events the fork never sends.** Even with usage analytics
+  granted, these upstream additions never leave the machine
+  (`Fork: telemetry seam`):
+  - backend `PostHogSink` drops `ao.pr_feedback.delivered`,
+    `ao.pr_feedback.picked_up` (#10877), `ao.scm_polls.summarized` and
+    `ao.scm_providers.rate_limited` before queueing and before sending
+    (`adapters/telemetry/fork_denied_events.go`).
+    `TestForkDeniedEventsNeverExported` (protected).
+  - renderer `before_send` drops `ao.app.web_download_matched` (#10627) and
+    `ao.projects.click_target_changed` (#10655) and strips
+    `dead_click_zones`, `toast_key`, `queued_steer_count` (#10659),
+    `project_click_opens_orchestrator` and the website-match fields
+    (`renderer/lib/fork-telemetry-deny.ts`). `fork-telemetry-deny.test.ts`
+    (protected).
+  - `claimWebDownload` never asks orchestrator.inc whether this network
+    downloaded the app (`shared/web-download-match.ts`);
+    `web-download-match.test.ts` asserts no request.
+  - Upstream's new nightly Sentry DSN sits behind the same published-build
+    gate; `fork-sentry-dsn.test.ts` pins it.
+- **Fork migration no longer the schema head.** Upstream migrations now sort
+  after `20261207095025799_fork_agent_limit_periods_any_provider`;
+  `TestForkUpgradeKeepsLimitHistory` requires it applied and the head at or
+  after it. Upstream's `20261107222615402_session_transfers` is older than
+  migrations fork hosts already applied; goose applies it out of order and
+  the upgrade test covers it.
+- **Usage page** keeps the fork's `UsageView.tsx`; upstream's `UsageLimits.tsx`
+  stays deleted.
+- Guard: `upstream-guard.sh` counts `Fork: telemetry seam` markers and has the
+  "Archive-on-merge default" section.

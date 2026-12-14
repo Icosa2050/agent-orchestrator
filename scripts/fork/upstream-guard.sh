@@ -64,6 +64,15 @@ backend/internal/cli/remote_host
 backend/internal/cli/remote.go
 backend/internal/cli/remote_test.go
 backend/internal/cli/remote_devices
+backend/internal/cli/update
+backend/internal/cli/fork_update
+backend/internal/forkmove/
+backend/internal/service/computeruse/fork_lent_target
+backend/internal/httpd/fork_move_disabled
+backend/internal/cli/fork_move_disabled
+backend/internal/session_manager/fork_move_disabled
+backend/internal/httpd/controllers/fork_move_disabled
+frontend/src/shared/fork-move
 frontend/src/shared/cli-link
 frontend/src/main/session-deep-link
 backend/internal/daemon/remote_host_directory
@@ -124,6 +133,9 @@ lan_dispatch='credentialkind = |useagenttokens|func [(]m [*]lanmanager[)] dispat
 str="[\"'\`][^\"'\`]+"
 secrets="dsn[^a-z]*[:=][[:space:]]*$str|ingest([.][a-z]+)?[.]sentry[.]io|phc_[a-z0-9]{8,}|posthog[a-z_]*(key|host)[^a-z]*[:=][[:space:]]*$str|api[_-]?key[^a-z]*[:=][[:space:]]*$str|default_[a-z_]*(dsn|key|token)"
 optout="telemetry_opt_out|optoutfile|isdev[[:space:]]*[?][[:space:]]*[\"'\`]{2}"
+# Fork keeps worker sessions open after their PRs merge (FORK.md "Keep sessions
+# on merge"); upstream #11127 archives them by default.
+archive_on_merge="archive_?on_?merge|terminate_on_pr_merge[[:space:]]*=[[:space:]]*1|func resolveterminateonprmerge"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/upstream-guard.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -254,15 +266,22 @@ scan_lines "+" "" "$secrets" |
 	scan_lines "+" "" "$optout" | sed 's/^/added    /'
 } | flag "Telemetry opt-out marker / dev-build DSN guard changed"
 
+{
+	scan_lines "-" "" "$archive_on_merge" | sed 's/^/removed  /'
+	scan_lines "+" "" "$archive_on_merge" | sed 's/^/added    /'
+} | flag "Archive-on-merge default (fork keeps sessions open; TestForkKeepSessionsOnMerge*)"
+
 # Fork seams (FORK.md "Fleet seams", "Usage seams"): every "Fork: fleet seam"
 # or "Fork: usage seam" marker line present
 # (and every "Fork: disk seam" line, FORK.md "Disk-write seam")
 # (and every "Fork: report seam" line, FORK.md "Sync 2026-11-29 additions")
 # (and every "Fork: retention seam" line, FORK.md "Provider event retention")
 # (and every "Fork: auth seam" line, FORK.md "Sync 2026-12-07 additions")
+# (and every "Fork: move disabled" line, FORK.md "Move disabled")
+# (and every "Fork: lend seam" line, FORK.md "Lent computer use checks the chat's target")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: (fleet|usage|report|disk|retention|auth) seam'
+seam_marker='Fork: ((fleet|usage|report|disk|retention|auth|telemetry|update|lend) seam|move disabled)'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }

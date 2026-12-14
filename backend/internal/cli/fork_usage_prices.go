@@ -153,6 +153,8 @@ func newForkUsagePricesCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "Check DeepSeek's pricing page now")
 	cmd.Flags().StringVar(&accept, "accept", "", "Record the held suspicious change with this page SHA-256")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
+	// Fork: its own --json flag prints JSON (TestEveryCommandPrintsJSONOrRefusesIt).
+	markJSON(cmd)
 	cmd.AddCommand(newForkUsagePricesAutoCommand(ctx))
 	return cmd
 }
@@ -265,6 +267,8 @@ func newForkUsageWindowCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVar(&at, "at", "", "Evaluate this instant (RFC 3339) instead of now")
 	cmd.Flags().StringVar(&next, "next", "", "Print only the start of the current or next offpeak|peak window")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
+	// Fork: its own --json flag prints JSON (TestEveryCommandPrintsJSONOrRefusesIt).
+	markJSON(cmd)
 	return cmd
 }
 

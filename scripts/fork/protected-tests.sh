@@ -18,7 +18,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 mode=${1:-all}
 
-# path (relative to frontend/) and minimum passing tests.
+# path (relative to frontend/), minimum passing tests, and optionally the exact
+# title of one test in that file that must pass (for a fork test inside a large
+# upstream file). A file may be listed on several lines.
 frontend_tests='
 forge.config.test.ts 35
 src/main/host-launch-profile.test.ts 34
@@ -54,6 +56,16 @@ src/shared/cli-link.test.ts 25
 src/main/fork-updater-guard.test.ts 5
 src/shared/fork-sentry-dsn.test.ts 2
 src/renderer/lib/fork-session-link-host.test.ts 2
+src/renderer/lib/fork-telemetry-deny.test.ts 4
+src/shared/web-download-match.test.ts 3
+src/main/linux-url-handler.test.ts 24
+src/renderer/lib/remote-host-removal.test.ts 9
+src/main/session-deep-link.test.ts 31
+src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
+src/main/fork-move-disabled.test.ts 2
+src/renderer/hooks/fork-move-disabled-targets.test.tsx 2
+src/main/auto-updater.test.ts 311 fork local policy blocks every acquisition/install entry point before updater I/O
+src/main/auto-updater.test.ts 311 fork local build makes no network request from any updater entry point or channel
 '
 
 # package (relative to backend/), -run regex (no spaces) and minimum listed tests.
@@ -82,6 +94,7 @@ backend_tests='
 ./internal/daemon ^TestForkFleetWiring 1
 ./internal/cli ^TestForkFleetWrite 3
 ./internal/adapters/telemetry (OptOut|TestFork) 5
+./internal/adapters/telemetry ^TestForkDeniedEventsNeverExported$ 1
 ./internal/adapters/telemetry/policyauthority . 4
 ./internal/forkusage/pricebook . 25
 ./internal/daemon ^(TestForkDefaultOutboundHosts|TestForkPriceCheckSwitchOff|TestForkProviderUsageOffByDefault)$ 3
@@ -100,6 +113,13 @@ backend_tests='
 ./internal/storage/sqlite/store ^(TestForkLimitPeriodsAcceptAnyProvider|TestForkUpgradeKeepsLimitHistory)$ 2
 ./internal/storage/sqlite ^TestForkAgentLimitPeriodsAnyProviderUpDown$ 1
 ./internal/storage/sqlite ^(TestOpenRefuses|TestOpenWithSchemaPolicyAllowsANewerDatabase|TestOpenAcceptsDatabaseAtTheEmbeddedHead) 6
+./internal/session_manager ^TestForkKeepSessionsOnMerge 2
+./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
+./internal/cli ^TestForkUpdate 2
+./internal/httpd ^TestForkMoveDisabled 3
+./internal/cli ^TestForkMoveDisabled 2
+./internal/session_manager ^TestForkMoveDisabled 2
+./internal/service/computeruse ^TestForkLent 1
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }
@@ -107,10 +127,10 @@ fail() { echo "protected-tests: $*" >&2; exit 1; }
 run_frontend() {
 	cd "$root/frontend"
 	local files=() report
-	while read -r file min; do
+	while read -r file _min _title; do
 		[ -n "$file" ] || continue
 		[ -f "$file" ] || fail "missing protected test file frontend/$file"
-		files+=("$file")
+		[[ " ${files[*]-} " == *" $file "* ]] || files+=("$file")
 	done <<<"$frontend_tests"
 	report=$(mktemp "${TMPDIR:-/tmp}/protected-vitest.XXXXXX")
 	npx vitest run --maxWorkers=2 --config vite.renderer.config.ts --reporter=default --reporter=json --outputFile.json="$report" "${files[@]}"
@@ -119,17 +139,20 @@ run_frontend() {
 	# shellcheck disable=SC2016 # JavaScript template literals, not shell.
 	GUARD_FLOORS=$frontend_tests node -e '
 		const report = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-		const passed = new Map(report.testResults.map((r) => [
+		const results = new Map(report.testResults.map((r) => [
 			require("path").relative(process.cwd(), r.name),
-			r.assertionResults.filter((a) => a.status === "passed").length,
+			r.assertionResults.filter((a) => a.status === "passed"),
 		]));
 		let bad = 0;
 		for (const line of process.env.GUARD_FLOORS.split("\n")) {
-			const [file, min] = line.trim().split(/\s+/);
+			const [file, min, ...words] = line.trim().split(/\s+/);
 			if (!file) continue;
-			const got = passed.get(file) ?? 0;
-			const ok = got >= Number(min);
-			console.log(`${ok ? "ok  " : "FAIL"} ${got} passed (floor ${min}) frontend/${file}`);
+			const title = words.join(" ");
+			const passedTests = results.get(file) ?? [];
+			const got = passedTests.length;
+			const named = !title || passedTests.some((a) => a.title === title);
+			const ok = got >= Number(min) && named;
+			console.log(`${ok ? "ok  " : "FAIL"} ${got} passed (floor ${min}) frontend/${file}${title ? ` [${named ? "passed" : "MISSING"}: ${title}]` : ""}`);
 			if (!ok) bad++;
 		}
 		process.exit(bad ? 1 : 0);

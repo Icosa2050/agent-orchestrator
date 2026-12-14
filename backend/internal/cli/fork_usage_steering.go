@@ -54,6 +54,8 @@ func newForkUsageProvidersSetCommand(ctx *commandContext) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
+	// Fork: its own --json flag prints JSON (TestEveryCommandPrintsJSONOrRefusesIt).
+	markJSON(cmd)
 	return cmd
 }
 

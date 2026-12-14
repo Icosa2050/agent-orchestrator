@@ -99,7 +99,7 @@ func newStatusCommand(ctx *commandContext) *cobra.Command {
 			return writeStatus(cmd, st)
 		},
 	}
-	cmd.Flags().BoolVar(&opts.json, "json", false, "Output status as JSON")
+	ctx.bindJSON(cmd, &opts.json)
 	cmd.Flags().BoolVar(&opts.fleet, "fleet", false, "Show this machine and every saved remote (ok, offline, needs re-pair, needs update)")
 	return markRemoteReadOnly(cmd)
 }
