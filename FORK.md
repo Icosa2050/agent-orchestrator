@@ -720,6 +720,17 @@ Pass 2 merges upstream `5ffde1ef73` (#10341).
   login/hosts/cloud files, `prompt.go`, the onboarding guide, the session link
   in `controllers/sessions.go` and `forge.config.ts`.
 
+## Lent computer use checks the chat's target
+
+Upstream's `Call` (`service/computeruse/computeruse.go`, #10515) forwards to a
+lending Mac before `checkTarget` runs, so a chat set up on Mac A would send its
+clicks and keystrokes, with A's coordinates and window IDs, to Mac B once B
+lends its screen. The fork applies the same check to the lender
+(`fork_lent_target.go`, `Fork: lend seam` in `Call`): a nonempty target that is
+not the lending Mac's host ID is refused with `COMPUTER_USE_TARGET_CHANGED`
+before anything is sent; an empty target and the lender's own host ID pass.
+`TestForkLentCallChecksTheChatTarget` (protected). An upstream fix candidate.
+
 ## Move disabled
 
 Upstream's session move between computers (#11233) and project move are
@@ -746,6 +757,12 @@ reverted). The findings are to be reported upstream:
   destination clone of `origin` cannot fetch.
 - The desktop passes a saved address without a scheme (`192.0.2.1:3011`) to the
   daemon's identity check.
+- Lent computer use (upstream #10515, not a move finding, listed here for the
+  same upstream report): a lent call uses `remoteResult`'s 64 MiB response
+  budget, but the browser runtime link carries 8 MiB frames
+  (`MAX_RESULT_BYTES`, `maxRuntimeFrameBytes`), so a large screenshot fails
+  with `BROWSER_RESULT_TOO_LARGE` after the action already ran, and a retry
+  can repeat it (`service/computeruse/remote.go`). Not fixed in the fork.
 
 What refuses, with `MOVE_DISABLED_IN_FORK` and "Moving sessions between
 computers is turned off in this build until upstream fixes known data-loss

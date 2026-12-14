@@ -377,6 +377,9 @@ func (s *Service) Call(ctx context.Context, request CallRequest) (CallResult, er
 		return CallResult{}, invalidTool(tool)
 	}
 	if mac, on := s.lentScreen(); on {
+		if err := s.forkCheckLentTarget(request.Target); err != nil { // Fork: lend seam (FORK.md).
+			return CallResult{}, err
+		}
 		return s.callLent(ctx, mac, request)
 	}
 	to, err := s.forwarding(request.SessionID)
