@@ -995,6 +995,14 @@ retired bots, ACP 0.118, notifications revamp). Upstream commits after
   local build (`TestArtifactShareOnCloud`).
 - **Usage route.** `_shell.usage.tsx` maps upstream's `scope`/`view` search
   onto the fork's `UsageView` tabs.
+- **Session list stays out of the disk cache (upstream #9419).** Upstream
+  answers `GET /api/v1/sessions` with an ETag and `private, no-cache`, which
+  lets Chromium store every poll on disk. `writeJSONWithETag` sends `no-store`
+  (`Fork: disk seam`); a client that sends `If-None-Match` still gets 304.
+  `TestForkDiskNoStoreOnPolledAPIResponses` (protected).
+- **Orchestrator shell refuses the hidden Cloud commands.** `ao cloud` and
+  `ao hosts` are hidden in the local build, so `orchestratorshell` no longer
+  allows them; `ao usage` stays refused. `TestEveryCommandIsAllowedOrRefusedForAnOrchestrator`.
 - **Windows installer** keeps the Icosa NSIS name; upstream's ARM64 suffix is
   not taken.
 - Guard: `upstream-guard.sh` counts `Fork: approval seam` and
