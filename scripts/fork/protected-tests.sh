@@ -124,7 +124,7 @@ backend_tests='
 ./internal/storage/sqlite ^(TestOpenRefuses|TestOpenWithSchemaPolicyAllowsANewerDatabase|TestOpenAcceptsDatabaseAtTheEmbeddedHead) 6
 ./internal/session_manager ^TestForkKeepSessionsOnMerge 2
 ./internal/session_manager ^TestForkNewWorkersFollowTheArchiveOnMergeSwitch$ 1
-./internal/integration ^TestForkArchiveOnMergeSwitchAgainstRealGit$ 2
+./internal/integration ^TestForkArchiveOnMergeSwitchAgainstRealGit$ 1
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
 ./internal/cli ^TestForkUpdate 2
 ./internal/httpd ^TestForkMoveDisabled 3
