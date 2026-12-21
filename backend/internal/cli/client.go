@@ -367,7 +367,9 @@ func (c *commandContext) doLocalJSON(
 		}
 	}
 	send := c.sendToDaemon
-	if c.onCloud() {
+	if c.local != nil {
+		send = c.local.send
+	} else if c.onCloud() {
 		send = c.sendToCloud
 	} else if c.host != "" {
 		send = c.sendToHost

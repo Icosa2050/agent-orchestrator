@@ -228,6 +228,7 @@ type AppSetting struct {
 	BotsExperience       bool
 	Canvas               bool
 	ClaudeInChrome       string
+	ArchiveOnMerge       bool
 }
 
 type Automation struct {
@@ -381,6 +382,7 @@ type Conversation struct {
 	RateLimitPrimaryResetsAt   sql.NullString
 	RateLimitSecondaryResetsAt sql.NullString
 	QueueHeldTurnID            sql.NullString
+	ConfigOptionsRevision      int64
 }
 
 type ConversationActivity struct {
@@ -767,6 +769,7 @@ type Report struct {
 	DeliveryBatchID        string
 	UnacknowledgedAttempts int64
 	TargetSessionID        string
+	DeliveredTurnID        string
 }
 
 type ReportOutput struct {

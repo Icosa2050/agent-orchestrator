@@ -6567,7 +6567,7 @@ func TestSpawn_InheritsAutoReviewFromProjectConfig(t *testing.T) {
 func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 	boolPtr := func(b bool) *bool { return &b }
 
-	t.Run("hardcoded false default", func(t *testing.T) {
+	t.Run("hardcoded true default for workers and false for orchestrators", func(t *testing.T) {
 		t.Setenv("AO_TERMINATE_ON_PR_MERGE", "")
 		m, st, _, _ := newManager()
 		st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: "/repo/mer", Kind: domain.ProjectKindWorkspace, Config: testRoleAgents()}
@@ -6575,21 +6575,28 @@ func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.sessions[s.ID].TerminateOnPRMerge {
-			t.Fatal("terminate_on_pr_merge must default to false")
+		if !st.sessions[s.ID].TerminateOnPRMerge {
+			t.Fatal("worker terminate_on_pr_merge must default to true")
+		}
+		orch, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindOrchestrator})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.sessions[orch.ID].TerminateOnPRMerge {
+			t.Fatal("orchestrator terminate_on_pr_merge must default to false")
 		}
 	})
 
 	t.Run("global default via env var", func(t *testing.T) {
-		t.Setenv("AO_TERMINATE_ON_PR_MERGE", "true")
+		t.Setenv("AO_TERMINATE_ON_PR_MERGE", "false")
 		m, st, _, _ := newManager()
 		st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: "/repo/mer", Kind: domain.ProjectKindWorkspace, Config: testRoleAgents()}
 		s, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !st.sessions[s.ID].TerminateOnPRMerge {
-			t.Fatal("terminate_on_pr_merge must inherit global env default true")
+		if st.sessions[s.ID].TerminateOnPRMerge {
+			t.Fatal("terminate_on_pr_merge must inherit global env default false")
 		}
 	})
 
@@ -6608,14 +6615,14 @@ func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 			Messenger:          &fakeMessenger{},
 			Lifecycle:          &fakeLCM{store: st},
 			LookPath:           lookPath,
-			TerminateOnPRMerge: boolPtr(true),
+			TerminateOnPRMerge: boolPtr(false),
 		})
 		s, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !st.sessions[s.ID].TerminateOnPRMerge {
-			t.Fatal("terminate_on_pr_merge must inherit manager deps default true")
+		if st.sessions[s.ID].TerminateOnPRMerge {
+			t.Fatal("terminate_on_pr_merge must inherit manager deps default false")
 		}
 	})
 
@@ -6759,34 +6766,34 @@ func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.sessions[s.ID].TerminateOnPRMerge {
-			t.Fatal("initial terminate_on_pr_merge must be false")
+		if !st.sessions[s.ID].TerminateOnPRMerge {
+			t.Fatal("initial terminate_on_pr_merge must be true")
 		}
 
-		// Toggle on via store and verify
-		ok, err := st.SetSessionTerminateOnPRMerge(ctx, s.ID, true, time.Now())
+		// Toggle off via store and verify
+		ok, err := st.SetSessionTerminateOnPRMerge(ctx, s.ID, false, time.Now())
 		if err != nil || !ok {
-			t.Fatalf("set terminate_on_pr_merge true: %v, %v", ok, err)
+			t.Fatalf("set terminate_on_pr_merge false: %v, %v", ok, err)
 		}
 		got, ok, err := st.GetSession(ctx, s.ID)
 		if err != nil || !ok {
 			t.Fatalf("get session: %v, %v", ok, err)
 		}
-		if !got.TerminateOnPRMerge {
-			t.Fatal("per-session toggle must override to true")
+		if got.TerminateOnPRMerge {
+			t.Fatal("per-session toggle must override to false")
 		}
 
-		// Toggle off via store and verify
-		ok, err = st.SetSessionTerminateOnPRMerge(ctx, s.ID, false, time.Now())
+		// Toggle on via store and verify
+		ok, err = st.SetSessionTerminateOnPRMerge(ctx, s.ID, true, time.Now())
 		if err != nil || !ok {
-			t.Fatalf("set terminate_on_pr_merge false: %v, %v", ok, err)
+			t.Fatalf("set terminate_on_pr_merge true: %v, %v", ok, err)
 		}
 		got, ok, err = st.GetSession(ctx, s.ID)
 		if err != nil || !ok {
 			t.Fatalf("get session: %v, %v", ok, err)
 		}
-		if got.TerminateOnPRMerge {
-			t.Fatal("per-session toggle must override to false")
+		if !got.TerminateOnPRMerge {
+			t.Fatal("per-session toggle must override to true")
 		}
 	})
 }
@@ -6949,7 +6956,7 @@ func TestRefreshDefaultBranchesUsesOneOverallFetchBudget(t *testing.T) {
 	}
 
 	started := time.Now()
-	baseRefs := m.refreshDefaultBranchesBestEffort(context.Background(), project)
+	baseRefs := m.refreshDefaultBranchesBestEffort(context.Background(), project, false)
 	elapsed := time.Since(started)
 
 	if elapsed > 250*time.Millisecond {
@@ -7035,7 +7042,7 @@ func TestRefreshDefaultBranchesSharesOneBudgetAcrossResolution(t *testing.T) {
 	}
 
 	started := time.Now()
-	baseRefs := m.refreshDefaultBranchesBestEffort(context.Background(), project)
+	baseRefs := m.refreshDefaultBranchesBestEffort(context.Background(), project, false)
 	elapsed := time.Since(started)
 
 	// Separate budgets would each get their own deadline, one after another.
@@ -7111,6 +7118,69 @@ func TestSpawn_FreshBaseIsRefreshedInBackground(t *testing.T) {
 	}
 }
 
+func TestSpawn_FreshConfiguredDefaultsDoNotWaitForFetch(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		kind         domain.ProjectKind
+		rootDefault  string
+		childDefault string
+	}{
+		{name: "single repository", kind: domain.ProjectKindSingleRepo, rootDefault: "main"},
+		{name: "workspace child", kind: domain.ProjectKindWorkspace, rootDefault: "main", childDefault: "release/2026"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, st, _, ws := newManager()
+			config := testRoleAgents()
+			config.DefaultBranch = tc.rootDefault
+			st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: "/repo/mer", Kind: tc.kind, Config: config}
+			targets := []struct{ path, baseRef string }{{"/repo/mer", "refs/remotes/origin/" + tc.rootDefault}}
+			if tc.childDefault != "" {
+				st.workspaceRepo["mer"] = []domain.WorkspaceRepoRecord{{
+					Name: "api", RelativePath: "api", DefaultBranch: tc.childDefault,
+				}}
+				targets = append(targets, struct{ path, baseRef string }{
+					filepath.Join("/repo/mer", "api"), "refs/remotes/origin/" + tc.childDefault,
+				})
+				m.recordDefaultBranchFetch("/repo/mer", targets[0].baseRef)
+			}
+			for _, target := range targets {
+				m.recordDefaultBranchFresh(target.path, target.baseRef)
+			}
+
+			release := make(chan struct{})
+			ws.fetchFunc = func(context.Context, string, ports.WorkspaceDefaultBranch) error {
+				<-release
+				return nil
+			}
+			started := time.Now()
+			done := make(chan error, 1)
+			go func() {
+				_, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker})
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if err != nil {
+					close(release)
+					t.Fatal(err)
+				}
+				t.Logf("spawn returned in %s while the refresh fetch was held", time.Since(started))
+			case <-time.After(2 * time.Second):
+				close(release)
+				<-done
+				t.Fatalf("spawn waited for the fresh configured default fetch (%s)", time.Since(started))
+			}
+			close(release)
+			if err := m.WaitBackgroundWorkers(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := len(ws.fetches), 1; got != want {
+				t.Fatalf("fetches = %d, want %d background refresh", got, want)
+			}
+		})
+	}
+}
+
 func TestSpawn_SlashDefaultBranchWithoutKnownRemoteFetchesFromOrigin(t *testing.T) {
 	m, st, _, ws := newManager()
 	cfg := testRoleAgents()
@@ -7142,6 +7212,107 @@ func TestSpawn_DefaultBranchFetchFailureDoesNotBlockWorkerSpawn(t *testing.T) {
 	}
 	if ws.lastCfg.Branch != "orchestrator/mer-1/root" {
 		t.Fatalf("created branch = %q, want orchestrator/mer-1/root", ws.lastCfg.Branch)
+	}
+}
+
+func TestSpawn_SecondSpawnFetchesAdvancedRemoteWithoutStaleCache(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		defaultBranch    string
+		spawnBaseBranch  string
+		advanceClock     time.Duration
+		wantLatestRemote bool
+	}{
+		{name: "explicit per-spawn base override", defaultBranch: "develop", spawnBaseBranch: "main", wantLatestRemote: true},
+		{name: "saved project default inside fresh window", defaultBranch: "main"},
+		{name: "automatic default past fresh window", advanceClock: defaultBranchFreshWindow + time.Second, wantLatestRemote: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			origin := filepath.Join(tmp, "origin.git")
+			seed := filepath.Join(tmp, "seed")
+			repo := filepath.Join(tmp, "repo")
+			runManagerGit(t, tmp, "init", "--bare", origin)
+			runManagerGit(t, tmp, "init", seed)
+			runManagerGit(t, seed, "config", "user.email", "ao@example.com")
+			runManagerGit(t, seed, "config", "user.name", "AO Tests")
+			if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("c1\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			runManagerGit(t, seed, "add", "README.md")
+			runManagerGit(t, seed, "commit", "-m", "c1")
+			runManagerGit(t, seed, "branch", "-M", "main")
+			runManagerGit(t, seed, "remote", "add", "origin", origin)
+			runManagerGit(t, seed, "push", "-u", "origin", "main")
+			runManagerGit(t, origin, "symbolic-ref", "HEAD", "refs/heads/main")
+			runManagerGit(t, tmp, "clone", origin, repo)
+			runManagerGit(t, repo, "config", "user.email", "ao@example.com")
+			runManagerGit(t, repo, "config", "user.name", "AO Tests")
+			c1 := strings.TrimSpace(runManagerGit(t, repo, "rev-parse", "refs/remotes/origin/main"))
+
+			gw, err := gitworktree.New(gitworktree.Options{
+				ManagedRoot:  filepath.Join(tmp, "managed"),
+				RepoResolver: gitworktree.StaticRepoResolver{"mer": repo},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := newFakeStore()
+			cfg := testRoleAgents()
+			cfg.DefaultBranch = tc.defaultBranch
+			st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: repo, Config: cfg}
+			m := New(Deps{
+				Runtime:   &fakeRuntime{},
+				Agents:    fakeAgents{},
+				Workspace: gw,
+				Store:     st,
+				Messenger: &fakeMessenger{},
+				Lifecycle: &fakeLCM{store: st},
+				LookPath:  func(string) (string, error) { return "/bin/true", nil },
+			})
+			now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+			m.clock = func() time.Time { return now }
+
+			spawnCfg := ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker, BaseBranch: tc.spawnBaseBranch}
+			first, _, _, err := m.Spawn(ctx, spawnCfg)
+			if err != nil {
+				t.Fatalf("first spawn: %v", err)
+			}
+			if got := strings.TrimSpace(runManagerGit(t, first.Metadata.WorkspacePath, "rev-parse", "HEAD")); got != c1 {
+				t.Fatalf("first worktree HEAD = %s, want %s", got, c1)
+			}
+
+			// Advance the isolated remote from C1 to C2 while the local repo's
+			// origin/main tracking ref remains at C1.
+			updater := filepath.Join(tmp, "updater")
+			runManagerGit(t, tmp, "clone", origin, updater)
+			runManagerGit(t, updater, "config", "user.email", "ao@example.com")
+			runManagerGit(t, updater, "config", "user.name", "AO Tests")
+			runManagerGit(t, updater, "checkout", "-B", "main", "origin/main")
+			if err := os.WriteFile(filepath.Join(updater, "c2.txt"), []byte("c2\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			runManagerGit(t, updater, "add", "c2.txt")
+			runManagerGit(t, updater, "commit", "-m", "c2")
+			c2 := strings.TrimSpace(runManagerGit(t, updater, "rev-parse", "HEAD"))
+			runManagerGit(t, updater, "push", "origin", "HEAD:main")
+			if c1 == c2 {
+				t.Fatal("test setup did not advance remote")
+			}
+
+			now = now.Add(tc.advanceClock)
+			second, _, _, err := m.Spawn(ctx, spawnCfg)
+			if err != nil {
+				t.Fatalf("second spawn: %v", err)
+			}
+			want := c1
+			if tc.wantLatestRemote {
+				want = c2
+			}
+			if got := strings.TrimSpace(runManagerGit(t, second.Metadata.WorkspacePath, "rev-parse", "HEAD")); got != want {
+				t.Fatalf("second worktree HEAD = %s, want %s (latest remote %s, stale %s)", got, want, c2, c1)
+			}
+		})
 	}
 }
 
@@ -12522,13 +12693,13 @@ func TestSendSemanticTUIRequiresCorrelatedPromptAcceptance(t *testing.T) {
 	m := newSendTestManager(t, semanticSignalingAgent{}, msg, st)
 	m.store = receipts
 
-	if err := m.SendSemantic(context.Background(), "s1", "Reports since your previous turn:", deliveryID); err != nil {
+	if _, err := m.SendSemantic(context.Background(), "s1", "Reports since your previous turn:", deliveryID); err != nil {
 		t.Fatalf("SendSemantic: %v", err)
 	}
 	if len(msg.msgs) != 1 {
 		t.Fatalf("pane writes = %d, want 1", len(msg.msgs))
 	}
-	if err := m.SendSemantic(context.Background(), "s1", "retry", deliveryID); err != nil {
+	if _, err := m.SendSemantic(context.Background(), "s1", "retry", deliveryID); err != nil {
 		t.Fatalf("idempotent SendSemantic: %v", err)
 	}
 	if len(msg.msgs) != 1 {
@@ -12555,7 +12726,7 @@ func TestSendSemanticTUIAcceptsCheckpointRecordedBeforeUpgrade(t *testing.T) {
 	m := newSendTestManager(t, semanticSignalingAgent{}, msg, st)
 	m.store = newFakeSemanticReceiptStore(st)
 
-	if err := m.SendSemantic(context.Background(), "s1", "report", deliveryID); err != nil {
+	if _, err := m.SendSemantic(context.Background(), "s1", "report", deliveryID); err != nil {
 		t.Fatalf("SendSemantic: %v", err)
 	}
 	if len(msg.msgs) != 0 {
@@ -12579,7 +12750,7 @@ func TestSendSemanticTUIDoesNotAcceptPaneWrite(t *testing.T) {
 	m := newSendTestManager(t, semanticSignalingAgent{}, msg, st)
 	m.store = receipts
 
-	err := m.SendSemantic(context.Background(), "s1", "report", "report-batch:unaccepted")
+	_, err := m.SendSemantic(context.Background(), "s1", "report", "report-batch:unaccepted")
 	if !errors.Is(err, ErrTerminated) {
 		t.Fatalf("SendSemantic error = %v, want terminated", err)
 	}
@@ -12611,7 +12782,7 @@ func TestSendSemanticTUIReadsReceiptBeforeLaterOwnerExit(t *testing.T) {
 	m := newSendTestManager(t, semanticSignalingAgent{}, msg, st)
 	m.store = receipts
 
-	if err := m.SendSemantic(context.Background(), "s1", "report", deliveryID); err != nil {
+	if _, err := m.SendSemantic(context.Background(), "s1", "report", deliveryID); err != nil {
 		t.Fatalf("SendSemantic: %v", err)
 	}
 	if len(msg.msgs) != 1 {
@@ -12631,7 +12802,7 @@ func TestSendSemanticTUIRejectsAdapterWithoutAcceptanceSignal(t *testing.T) {
 	m := newSendTestManager(t, signalingAgent{}, msg, st)
 	m.store = receipts
 
-	err := m.SendSemantic(context.Background(), "s1", "report", "report-batch:unsupported")
+	_, err := m.SendSemantic(context.Background(), "s1", "report", "report-batch:unsupported")
 	if !errors.Is(err, ErrSemanticAcceptanceUnsupported) {
 		t.Fatalf("SendSemantic error = %v", err)
 	}
@@ -12650,7 +12821,7 @@ func TestSendSemanticTUIRejectsMissingReceiptStore(t *testing.T) {
 	msg := &fakeMessenger{}
 	m := newSendTestManager(t, semanticSignalingAgent{}, msg, st)
 
-	err := m.SendSemantic(context.Background(), "s1", "report", "report-batch:unsupported")
+	_, err := m.SendSemantic(context.Background(), "s1", "report", "report-batch:unsupported")
 	if !errors.Is(err, ErrSemanticAcceptanceUnsupported) {
 		t.Fatalf("SendSemantic error = %v, want unsupported", err)
 	}

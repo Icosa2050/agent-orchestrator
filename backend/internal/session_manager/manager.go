@@ -1045,8 +1045,8 @@ type Deps struct {
 	// Logger receives spawn-time diagnostics (e.g. when the session PATH
 	// cannot be pinned to the daemon binary). Nil defaults to slog.Default().
 	Logger *slog.Logger
-	// TerminateOnPRMerge is the daemon-wide default for whether sessions auto-terminate
-	// when their PR is merged. Nil falls back to env var / hardcoded false.
+	// TerminateOnPRMerge is the daemon-wide default for whether worker sessions auto-terminate
+	// when their PR is merged. Nil falls back to env var / hardcoded true.
 	TerminateOnPRMerge *bool
 }
 
@@ -1700,7 +1700,7 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	}
 	if ws.Path == "" {
 		fetched := BeginSpawnStep(ctx, SpawnStepBranchFetch)
-		baseRefs := m.refreshDefaultBranchesBestEffort(ctx, project)
+		baseRefs := m.refreshDefaultBranchesBestEffort(ctx, project, strings.TrimSpace(cfg.BaseBranch) != "")
 		m.fetchRequestedBranchBestEffort(ctx, project, cfg.Branch)
 		fetched(nil)
 		created := BeginSpawnStep(ctx, SpawnStepWorktree)
@@ -2547,6 +2547,7 @@ type defaultBranchRefreshTarget struct {
 	repoPath         string
 	configuredBranch string
 	resolved         ports.WorkspaceDefaultBranch
+	waitForFetch     bool
 }
 
 // fetchRequestedBranchBestEffort updates origin/<branch> for a branch the
@@ -2569,7 +2570,7 @@ func (m *Manager) fetchRequestedBranchBestEffort(ctx context.Context, project do
 	}
 }
 
-func (m *Manager) refreshDefaultBranchesBestEffort(ctx context.Context, project domain.ProjectRecord) map[string]string {
+func (m *Manager) refreshDefaultBranchesBestEffort(ctx context.Context, project domain.ProjectRecord, explicitBaseOverride bool) map[string]string {
 	if project.Kind.WithDefault() == domain.ProjectKindScratch {
 		return nil
 	}
@@ -2587,6 +2588,7 @@ func (m *Manager) refreshDefaultBranchesBestEffort(ctx context.Context, project 
 		// adapter. An empty branch tells the resolver to inspect this
 		// repository's own remote HEAD; "auto" is not a Git branch name.
 		configuredBranch: project.Config.WorktreeBaseBranch(),
+		waitForFetch:     explicitBaseOverride,
 	}}
 	if project.Kind.WithDefault() == domain.ProjectKindWorkspace {
 		repos, err := m.store.ListWorkspaceRepos(ctx, project.ID)
@@ -2649,16 +2651,18 @@ func (m *Manager) refreshDefaultBranchesBestEffort(ctx context.Context, project 
 			m.recordDefaultBranchFetch(target.repoPath, target.resolved.BaseRef)
 			continue
 		}
-		// A base fetched moments ago for another start of the same project is
-		// fresh enough; the refresh is best effort either way.
-		if m.defaultBranchFetchedRecently(target.repoPath, target.resolved.BaseRef) {
-			continue
-		}
-		// A base fetched within the fresh window starts this session as it is;
-		// the download runs in the background for the starts after it.
-		if m.defaultBranchFresh(target.repoPath, target.resolved.BaseRef) {
-			m.fetchDefaultBranchInBackground(project.ID, refresher, target)
-			continue
+		if !target.waitForFetch {
+			// A base fetched moments ago for another start of the same project is
+			// fresh enough; the refresh is best effort either way.
+			if m.defaultBranchFetchedRecently(target.repoPath, target.resolved.BaseRef) {
+				continue
+			}
+			// A base fetched within the fresh window starts this session as it is;
+			// the download runs in the background for the starts after it.
+			if m.defaultBranchFresh(target.repoPath, target.resolved.BaseRef) {
+				m.fetchDefaultBranchInBackground(project.ID, refresher, target)
+				continue
+			}
 		}
 		if err := refresher.FetchDefaultBranch(fetchCtx, target.repoPath, target.resolved); err != nil {
 			m.logDefaultBranchFetchFailure(project.ID, target, err)
@@ -2764,7 +2768,6 @@ func (m *Manager) defaultBranchFresh(repoPath, baseRef string) bool {
 	at, ok := m.defaultBranchFreshAt[key]
 	return ok && now.Sub(at) < defaultBranchFreshWindow
 }
-
 func (m *Manager) createSessionWorkspace(ctx context.Context, project domain.ProjectRecord, cfg ports.SpawnConfig, id domain.SessionID, branch string, baseRefs map[string]string) (ports.WorkspaceInfo, *ports.WorkspaceProjectInfo, error) {
 	return m.createSessionWorkspaceAt(ctx, project, cfg, id, branch, baseRefs, "")
 }
@@ -6482,12 +6485,12 @@ func (m *Manager) SendBotAutomationPrompt(ctx context.Context, id domain.Session
 			return ErrInterfaceTransitionInProgress
 		}
 	}
-	handled, err := m.sendChat(ctx, id, message, clientMessageID, ports.MessageDeliveryOptions{InteractionAt: m.clock(), ExpectedOwnerID: ownerID})
+	_, handled, err := m.sendChat(ctx, id, message, clientMessageID, ports.MessageDeliveryOptions{InteractionAt: m.clock(), ExpectedOwnerID: ownerID})
 	if err != nil {
 		return err
 	}
 	if !handled {
-		return ports.ErrChatUnsupported
+		return errors.WithStack(ports.ErrChatUnsupported)
 	}
 	return nil
 }
@@ -6504,21 +6507,25 @@ var ErrPromptSubmissionUnobserved = errors.New("prompt submission was not observ
 // agent has accepted that exact message. Chat uses its native accepted-turn
 // boundary. Supported TUIs correlate the durable id through UserPromptSubmit;
 // a successful pane write alone never satisfies this method.
-func (m *Manager) SendSemantic(ctx context.Context, id domain.SessionID, message, clientMessageID string) error {
+func (m *Manager) SendSemantic(ctx context.Context, id domain.SessionID, message, clientMessageID string) (string, error) {
 	rec, ok, err := m.store.GetSession(ctx, id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !ok {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
 	if domain.NormalizeSessionMode(rec.Mode) == domain.SessionModeChat {
-		handled, sendErr := m.sendChat(ctx, id, message, clientMessageID, ports.MessageDeliveryOptions{})
+		turnID, handled, sendErr := m.sendChat(ctx, id, message, clientMessageID, ports.MessageDeliveryOptions{})
 		if !handled {
-			return ErrSemanticAcceptanceUnsupported
+			return "", ErrSemanticAcceptanceUnsupported
 		}
-		return sendErr
+		return turnID, sendErr
 	}
+	return "", m.sendSemanticTerminal(ctx, rec, id, message, clientMessageID)
+}
+
+func (m *Manager) sendSemanticTerminal(ctx context.Context, rec domain.SessionRecord, id domain.SessionID, message, clientMessageID string) error {
 	receipts, ok := m.store.(semanticDeliveryStore)
 	if !ok {
 		return errors.Errorf("%w: durable delivery receipts are unavailable", ErrSemanticAcceptanceUnsupported)
@@ -6794,7 +6801,7 @@ func (m *Manager) sendWithConfirmationStop(
 	// refused as "missing runtime handles" — true of the handles, wrong about the
 	// session, and it left `ao send` and orchestrator-to-worker relay unable to
 	// reach a chat worker.
-	if handled, err := m.sendChat(ctx, id, message, clientMessageID, options); handled {
+	if _, handled, err := m.sendChat(ctx, id, message, clientMessageID, options); handled {
 		return err
 	}
 
@@ -7477,16 +7484,15 @@ func normalizeWorkspacePath(p string) string {
 // ---- helpers ----
 
 // resolveTerminateOnPRMerge resolves whether a newly created session should auto-terminate
-// when its PR merges. The precedence order is:
-// explicit per-session value > project default > user/global default > hardcoded FALSE.
-// Once created, the per-session toggle in the UI/API overrides.
+// when its PR merges. Orchestrator and bot home sessions always resolve to false;
+// worker sessions resolve in order: explicit per-session > project default > global default > true.
 func resolveTerminateOnPRMerge(cfg ports.SpawnConfig, projectConfig domain.ProjectConfig, defaultPolicy *bool) bool {
-	// 1. Explicit per-session value
+	if cfg.Kind == domain.KindOrchestrator || cfg.Kind == domain.KindBot {
+		return false
+	}
 	if cfg.TerminateOnPRMerge != nil {
 		return *cfg.TerminateOnPRMerge
 	}
-
-	// 2. Project default
 	role := roleOverride(cfg.Kind, projectConfig)
 	if role.AgentConfig.TerminateOnPRMerge != nil {
 		return *role.AgentConfig.TerminateOnPRMerge
@@ -7497,8 +7503,6 @@ func resolveTerminateOnPRMerge(cfg ports.SpawnConfig, projectConfig domain.Proje
 	if projectConfig.AgentConfig.TerminateOnPRMerge != nil {
 		return *projectConfig.AgentConfig.TerminateOnPRMerge
 	}
-
-	// 3. User / global default
 	if defaultPolicy != nil {
 		return *defaultPolicy
 	}
@@ -7507,9 +7511,7 @@ func resolveTerminateOnPRMerge(cfg ports.SpawnConfig, projectConfig domain.Proje
 			return v
 		}
 	}
-
-	// 4. Hardcoded FALSE
-	return false
+	return true
 }
 
 func seedRecordWithDefault(cfg ports.SpawnConfig, projectConfig domain.ProjectConfig, defaultPolicy *bool, now time.Time) domain.SessionRecord {

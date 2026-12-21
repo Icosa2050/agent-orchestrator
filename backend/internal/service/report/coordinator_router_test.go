@@ -469,7 +469,7 @@ func TestForkReportRouterConcurrentRunAndPiggyback(t *testing.T) {
 // failingAckStore refuses acknowledgements and releases.
 type failingAckStore struct{ *coordinatorStore }
 
-func (failingAckStore) AcknowledgeReportBatch(context.Context, domain.ProjectID, string, time.Time) (int, error) {
+func (failingAckStore) AcknowledgeReportBatch(context.Context, domain.ProjectID, string, time.Time, string) (int, error) {
 	return 0, errors.New("store locked")
 }
 func (failingAckStore) DeferReportBatch(context.Context, domain.ProjectID, string, time.Time, string) (int, error) {

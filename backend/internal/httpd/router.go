@@ -71,6 +71,7 @@ func NewRouterWithControl(cfg config.Config, log *slog.Logger, termMgr *terminal
 	r.Use(recoverTelemetry(log, deps.Telemetry))
 	gate := newAccessGate(deps.Access, r, deps.Sessions)
 	api.access.Check = gate.check
+	api.conversations.Root = r
 	r.Use(gate.middleware)
 	r.Use(forkMoveDisabled) // Fork: move disabled (FORK.md)
 	// Account-management and computer-use routes retain their exact
