@@ -87,6 +87,9 @@ backend_tests='
 ./internal/daemon ^(TestOptOut|TestForkDefaultPolicy) 5
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
 ./internal/storage/sqlite/store ^TestForkArchiveOnMergeSettingDefaultsOff 1
+./internal/daemon ^TestForkBrowserApprovalGateIsWired$ 1
+./internal/approval ^Test 38
+./internal/service/browser ^(TestRiskyClick|TestBenignClickNeverAsks|TestEveryGatedActionPathIsChecked|TestChromeModeIsGated|TestApprovalTimeoutDenies) 6
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1
 ./internal/cli ^TestForkServeTelemetryNeedsExplicitOptIn$ 1
 ./internal/hostupdate ^TestForkHostUpdate 1

@@ -46,6 +46,7 @@ import (
 	telemetryadapter "github.com/aoagents/agent-orchestrator/backend/internal/adapters/telemetry"
 	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/telemetry/policyauthority"
 	"github.com/aoagents/agent-orchestrator/backend/internal/agentlaunch"
+	"github.com/aoagents/agent-orchestrator/backend/internal/approval"
 	"github.com/aoagents/agent-orchestrator/backend/internal/attachmentstore"
 	"github.com/aoagents/agent-orchestrator/backend/internal/attention"
 	"github.com/aoagents/agent-orchestrator/backend/internal/autoreview"
@@ -1288,8 +1289,32 @@ func Run(buildVersion string, taskStatus controllers.TaskStatusFunc) (retErr err
 	computerUse.UseLender(lender)
 	computerUse.SetHostID(hostIdentity.HostID)
 	go computerUse.RefreshRemoteTarget(ctx)
+	// Consequential agent browser actions wait for the user; the policy and
+	// audit log live under the data dir.
+	var approvals controllers.ApprovalService
+	// A self-hosted host's agent browser is reached only through the gate:
+	// agents send their commands to this daemon, which holds the token.
 	if cfg.AgentBrowserURL != "" {
 		browserService.UseRemoteBrowser(browsersvc.NewHTTPRemoteBrowser(cfg.AgentBrowserURL, cfg.AgentBrowserToken))
+	}
+	// Fork: approval seam (FORK.md, "Browser approval gate"): upstream #11025 removed the gate.
+	if gate, err := approval.Open(filepath.Join(cfg.DataDir, "approvals")); err != nil {
+		// Fail closed: without the gate, actions that may need approval are
+		// refused, never run unasked.
+		log.Error("browser approvals unavailable; consequential browser actions are refused until it loads", "err", err)
+		browserService.ApprovalsUnavailable(err)
+	} else {
+		browserService.UseApprovals(gate, 0)
+		approvals = gate
+		// Modes of sessions deleted since the last start are dropped.
+		if err := gate.PruneSessions(func(id string) (bool, error) {
+			_, ok, err := store.GetSession(ctx, domain.SessionID(id))
+			return ok, err
+		}); err != nil {
+			log.Warn("browser approvals: could not prune deleted sessions' modes", "err", err)
+		}
+		// Fork: the approval gate stays (FORK.md, "Browser approval gate");
+		// approvals show in the app, not as notifications (upstream retired that type).
 	}
 	var browserChrome controllers.BrowserChromeService
 	if chrome != nil {
@@ -1756,6 +1781,7 @@ func Run(buildVersion string, taskStatus controllers.TaskStatusFunc) (retErr err
 		}),
 		Browser:                  browserService,
 		BrowserChrome:            browserChrome,
+		Approvals:                approvals,
 		Panes:                    paneBroker,
 		CloudSuggestions:         cloudsuggest.NewBroker(),
 		LinkPreview:              linkpreviewsvc.New(nil),
