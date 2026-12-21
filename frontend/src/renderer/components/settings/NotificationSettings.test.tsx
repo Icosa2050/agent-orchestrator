@@ -112,9 +112,11 @@ describe("Settings › Notifications on this computer", () => {
 		expect(screen.queryByRole("switch", { name: "CI failed" })).not.toBeInTheDocument();
 		// Without mentions on this control plane, there is nothing to point to.
 		expect(screen.queryByRole("button", { name: /Mentions/ })).not.toBeInTheDocument();
-		for (const machine of ["This computer", "Studio Mac", "Cloud"]) {
+		for (const machine of ["This computer", "Studio Mac"]) {
 			expect(screen.getByRole("switch", { name: machine })).toBeChecked();
 		}
+		// Fork: the local build has no AO Cloud (useCloudGate), so Cloud is never listed.
+		expect(screen.queryByRole("switch", { name: "Cloud" })).not.toBeInTheDocument();
 
 		await userEvent.click(back);
 		expect(screen.getByRole("button", { name: /Manage notifications/ })).toHaveFocus();

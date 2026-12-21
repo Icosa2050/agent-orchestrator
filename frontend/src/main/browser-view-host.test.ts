@@ -5096,13 +5096,13 @@ describe("agent browser runtime", () => {
 		const errors = () => sent.filter(({ channel, payload }) => channel === "browser:navState" && (payload as BrowserNavState).error);
 		const rect = { x: 0, y: 0, width: 400, height: 300 };
 
-		open("ao-app://sessions/proj-1/sess-2");
+		open("icosa-orchestrator://sessions/proj-1/sess-2");
 		expect(openSessionLink).not.toHaveBeenCalled();
 		emit("browser:setBounds", { viewId, revision: 1, rect, visible: true });
-		open("ao-app://sessions/proj-1/sess-2");
-		expect(openSessionLink.mock.calls).toEqual([["ao-app://sessions/proj-1/sess-2"]]);
+		open("icosa-orchestrator://sessions/proj-1/sess-2");
+		expect(openSessionLink.mock.calls).toEqual([["icosa-orchestrator://sessions/proj-1/sess-2"]]);
 		await invoke("browser:openTab", { viewId, url: "https://example.com" });
-		open("ao-app://sessions/proj-1/sess-2");
+		open("icosa-orchestrator://sessions/proj-1/sess-2");
 		expect(openSessionLink).toHaveBeenCalledTimes(1);
 		expect(errors()).toEqual([]);
 		await invoke("browser:selectTab", { viewId, tabId: "t1" });
@@ -5111,7 +5111,7 @@ describe("agent browser runtime", () => {
 		const runAction = runtime.runAction as unknown as ReturnType<typeof vi.fn>;
 		const original = runAction.getMockImplementation()! as (...args: unknown[]) => Promise<unknown>;
 		runAction.mockImplementation(async (...call: unknown[]) => {
-			if (call[1] === "snapshot") open("ao-app://sessions/proj-1/sess-3");
+			if (call[1] === "snapshot") open("icosa-orchestrator://sessions/proj-1/sess-3");
 			return original(...call);
 		});
 		await host.execute("sess-1", "snapshot");
@@ -5142,7 +5142,7 @@ describe("agent browser runtime", () => {
 			await host.execute("sess-1", "snapshot");
 		} else await invoke("browser:navigate", { viewId, url, preview: loadedBy === "preview" });
 		const follow = async () => {
-			fire("will-navigate", { preventDefault: vi.fn() }, "ao-app://sessions/proj-1/sess-2");
+			fire("will-navigate", { preventDefault: vi.fn() }, "icosa-orchestrator://sessions/proj-1/sess-2");
 			await new Promise((resolve) => setImmediate(resolve));
 		};
 
@@ -5152,7 +5152,7 @@ describe("agent browser runtime", () => {
 		openSessionLink.mockClear();
 		for (const view of views) view.webContents.executeJavaScript.mockResolvedValue(true);
 		await follow();
-		expect(openSessionLink).toHaveBeenCalledExactlyOnceWith("ao-app://sessions/proj-1/sess-2");
+		expect(openSessionLink).toHaveBeenCalledExactlyOnceWith("icosa-orchestrator://sessions/proj-1/sess-2");
 	});
 
 	it("keeps a session link in the first tab the agent opens, from before its page loads", async () => {
@@ -5160,7 +5160,7 @@ describe("agent browser runtime", () => {
 		const preventDefault = vi.fn();
 		const { emit, host, invoke, views } = setupTabHost(undefined, false, async (viewIndex, url) => {
 			if (!url.includes("/open/session/")) return;
-			(views[viewIndex]!.listeners.get("will-navigate") as (event: { preventDefault(): void }, url: string) => void)({ preventDefault }, "ao-app://sessions/proj-1/sess-2");
+			(views[viewIndex]!.listeners.get("will-navigate") as (event: { preventDefault(): void }, url: string) => void)({ preventDefault }, "icosa-orchestrator://sessions/proj-1/sess-2");
 		}, undefined, undefined, { openSessionLink });
 		const { viewId } = (await invoke("browser:ensure", "sess-1", false)) as { viewId: string };
 		emit("browser:setBounds", { viewId, revision: 1, rect: { x: 0, y: 0, width: 400, height: 300 }, visible: true });

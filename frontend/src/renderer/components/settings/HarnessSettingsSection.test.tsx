@@ -518,8 +518,12 @@ describe("HarnessSettingsSection", () => {
 		expect(useHarnessAutoUpdateStore.getState().enabled).toBe(false);
 	});
 
-	it("updates agents automatically until the user turns it off", async () => {
+	// Fork: automatic agent updates are opt-in (FORK.md); upstream starts them on.
+	it("fork: leaves automatic agent updates off until the user turns them on", async () => {
 		localStorage.removeItem(harnessAutoUpdateStorageKey);
+		vi.resetModules();
+		expect((await import("../../stores/harness-auto-update-store")).useHarnessAutoUpdateStore.getState().enabled).toBe(false);
+		localStorage.setItem(harnessAutoUpdateStorageKey, "true");
 		vi.resetModules();
 		expect((await import("../../stores/harness-auto-update-store")).useHarnessAutoUpdateStore.getState().enabled).toBe(true);
 		localStorage.setItem(harnessAutoUpdateStorageKey, "false");

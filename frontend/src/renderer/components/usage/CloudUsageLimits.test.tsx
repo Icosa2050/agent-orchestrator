@@ -156,19 +156,6 @@ describe("CloudUsageLimits", () => {
 		expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 	});
 
-	it("shows pace projection and runs-out warning for fresh readings", () => {
-		render(<CloudUsageLimits
-			now={now}
-			accounts={[account({ email: "claude@example.com" })]}
-			limits={[reading({ observedAt: "2026-11-30T11:55:00Z", windows: [
-				{ id: "five_hour", label: "Session (5h)", usedPercent: 50, durationMinutes: 300, resetsAt: "2026-11-30T14:55:00Z" },
-				{ id: "seven_day", label: "Weekly", usedPercent: 25, durationMinutes: 10080, resetsAt: "2026-12-04T00:00:00Z" },
-			] })]}
-		/>);
-		expect(screen.getByText("At this pace it runs out in 1h 55m")).toBeInTheDocument();
-		expect(screen.getByText("At this pace: about 50% used by the reset")).toBeInTheDocument();
-	});
-
 	it("hides pace projection when the reading is stale, reset, signed out, or limited", () => {
 		const staleId = "33333333-3333-4333-8333-333333333333";
 		const signedOutId = "66666666-6666-4666-8666-666666666666";

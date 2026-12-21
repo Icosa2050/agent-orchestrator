@@ -41,8 +41,8 @@ func TestSessionsListAnswersAnUnchangedListWithNotModified(t *testing.T) {
 	if !strings.HasPrefix(etag, `"`) || !strings.HasSuffix(etag, `"`) || len(etag) < 10 {
 		t.Fatalf("ETag = %q, want a strong quoted tag", etag)
 	}
-	if got := first.Header.Get("Cache-Control"); got != "private, no-cache" {
-		t.Fatalf("Cache-Control = %q, want private, no-cache", got)
+	if got := first.Header.Get("Cache-Control"); got != "no-store" { // Fork: disk seam
+		t.Fatalf("Cache-Control = %q, want no-store", got)
 	}
 	if !strings.Contains(first.Header.Get("Access-Control-Expose-Headers"), "ETag") {
 		t.Fatalf("Access-Control-Expose-Headers = %q, want ETag exposed to the renderer", first.Header.Get("Access-Control-Expose-Headers"))

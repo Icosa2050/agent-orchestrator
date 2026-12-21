@@ -23,8 +23,10 @@ func writeJSONWithETag(w http.ResponseWriter, r *http.Request, v any) {
 	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:18]) + `"`
 	h := w.Header()
 	h.Set("ETag", etag)
-	// Always revalidate; never serve a stored copy without asking.
-	h.Set("Cache-Control", "private, no-cache")
+	// Fork: disk seam (FORK.md). Upstream sends "private, no-cache", which lets
+	// Chromium keep every polled session list in its disk cache to revalidate;
+	// the fork never stores it. A client that sends If-None-Match still gets 304.
+	h.Set("Cache-Control", "no-store")
 	// The renderer reads the tag cross-origin.
 	h.Add("Access-Control-Expose-Headers", "ETag")
 	if etagMatches(r.Header.Values("If-None-Match"), etag) {
