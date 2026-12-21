@@ -15,11 +15,15 @@ function storage() {
 	return window.localStorage;
 }
 
+// Fork (FORK.md, "Agent updates are opt-in"): upstream #11881 turns automatic
+// agent updates on unless turned off. The fork starts them off; only an
+// explicit "true" saved by Settings turns them on. CLI updates stay with the
+// fleet updater.
 function initialEnabled(): boolean {
 	try {
-		return storage()?.getItem(harnessAutoUpdateStorageKey) !== "false";
+		return storage()?.getItem(harnessAutoUpdateStorageKey) === "true";
 	} catch {
-		return true;
+		return false;
 	}
 }
 

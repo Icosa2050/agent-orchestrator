@@ -18,7 +18,7 @@ beforeEach(() => setLoadingDelayForTest(0));
 // A question's unfinished answers are kept module-wide by request id, which tests reuse.
 beforeEach(() => forgetQuestionDraftsForTest());
 
-// Automatic agent updates are on by default; tests opt in so a rendered notice never starts an install.
+// Automatic agent updates are off by default (fork); tests opt in so a rendered notice never starts an install.
 beforeEach(() => useHarnessAutoUpdateStore.setState({ enabled: false }));
 
 // Guard: Node-environment tests have no DOM, so skip loading jest-dom,
