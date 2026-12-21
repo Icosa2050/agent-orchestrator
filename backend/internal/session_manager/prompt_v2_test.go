@@ -51,7 +51,8 @@ func TestOrchestratorV1PromptKeepsProjectCommands(t *testing.T) {
 		`ao project set-config mer --orchestrator-rules "<text>" --agent-rules "<text>"`,
 		"`ao://sessions/{project-id}/{session-id}`",
 		"Use stable project and session IDs from `ao project ls`",
-		"leaves this project's local sessions",
+		// Fork: no Orchestrator Cloud section (TestForkPromptHasNoCloudSection), so
+		// upstream's "leaves this project's local sessions" line is never there.
 	} {
 		if !strings.Contains(v1, want) {
 			t.Errorf("V1 prompt missing %q", want)

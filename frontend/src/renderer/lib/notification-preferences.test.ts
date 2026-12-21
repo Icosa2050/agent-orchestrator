@@ -18,7 +18,6 @@ describe("notification preferences", () => {
 			Object.fromEntries(
 				[
 					"needs_input",
-					"browser_approval",
 					"ready_to_merge",
 					"pr_merged",
 					"pr_closed_unmerged",
@@ -39,7 +38,6 @@ describe("notification preferences", () => {
 			),
 		).toEqual({
 			needs_input: "needs_input",
-			browser_approval: "needs_input",
 			ready_to_merge: "ready_to_merge",
 			pr_merged: "pr_merged",
 			pr_closed_unmerged: "pr_closed",

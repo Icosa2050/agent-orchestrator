@@ -2912,7 +2912,8 @@ func TestTaskWaitUntilDoneRefusals(t *testing.T) {
 	})
 	t.Run("cloud", func(t *testing.T) {
 		_, _, err := executeCLI(t, fakeClockDeps(), "task", "wait", "repo-orch:t1", "--until", "done", "--host", "cloud")
-		if ExitCode(err) != 2 || !strings.Contains(err.Error(), "Cloud") {
+		// Fork: the local build refuses Cloud before any request, with its own wording.
+		if err == nil || !strings.Contains(err.Error(), "Cloud is unavailable in this local build") {
 			t.Fatalf("err = %v", err)
 		}
 	})
