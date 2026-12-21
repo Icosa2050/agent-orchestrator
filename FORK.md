@@ -943,3 +943,59 @@ conflicts). Fork fixes: `84794e8ddc` (pass 1), `97004edb21` (pass 2).
   stays deleted.
 - Guard: `upstream-guard.sh` counts `Fork: telemetry seam` markers and has the
   "Archive-on-merge default" section.
+
+## Sync 2026-12-21 additions
+
+Pass 1 merges upstream `96b6dfc209` (merge `2135985bfe`, 8 conflicts); pass 2
+merges `81b57aa75e` (merge `585a96884f`, 43 conflicts: Orchestrator V2,
+retired bots, ACP 0.118, notifications revamp). Upstream commits after
+`81b57aa75e` were not triaged and wait for the next sync.
+
+- **Keep sessions on merge (upstream #11127 merged).** Upstream removed the
+  per-project `archiveOnMerge` default and added an app-wide switch. The fork
+  keeps it off: `resolveTerminateOnPRMerge` falls back to false
+  (`Fork: retention seam`), migration
+  `20261210073958715_default_worker_terminate_on_pr_merge` keeps only the
+  orchestrator reset and adds `app_settings.archive_on_merge` defaulting to 0,
+  and `ArchiveOnMergeNotice` opens only when the switch is on.
+  `TestForkArchiveOnMergeSettingDefaultsOff`,
+  `TestDefaultWorkerTerminateOnPRMergeMigration`,
+  `fork-keep-on-merge-defaults.test.ts`, `ProjectClickOrchestratorNotice.test.tsx`
+  (all protected). Turning the switch on does not flip flags already stored on
+  sessions.
+- **Browser approval gate (upstream #11025 reverted).** Upstream deleted the
+  risky-action approval gate. The fork restores `internal/approval`, its
+  controller, the browser-service checks and the renderer approval binding;
+  `daemon.go` wires `approval.Open` (`Fork: approval seam`).
+  `TestForkBrowserApprovalGateIsWired` plus the approval and browser gate
+  rows in `protected-tests.sh`. Upstream's new notifications schema has no
+  `browser_approval` kind, so approvals show in the session's Browser panel
+  only, not in the bell, push or mobile (`approvalnotify` is not restored).
+- **No permission bypass for orchestrators (V2).** Upstream runs orchestrator
+  chats with fixed bypassed permissions and hides the picker. The fork keeps
+  the user's chosen permissions: `fixedPermissionsFor` returns nothing while
+  `forkOrchestratorBypass` is off (`chat/fork_orchestrator_permissions.go`,
+  `Fork: permission seam`), and `FORK_ORCHESTRATOR_PERMISSIONS_FIXED = false`
+  keeps the picker in `SessionChatSurface.tsx`.
+  `TestForkOrchestratorKeepsTheUsersPermissions`, `fork-permissions.test.ts`.
+- **Agent auto-updates opt-in.** `harness-auto-update-store.ts` starts off and
+  turns on only for a stored `"true"`; `HarnessUpdateNotice` updates the
+  local host only. `fork-harness-auto-update.test.ts` (protected).
+- **Telemetry.** Backend also drops `ao.sessions.usage_limited`,
+  `ao.sessions.usage_limit_resolved` and the agent-switch events (#11378);
+  the renderer drops `ao.sessions.archive_on_merge_changed` (#11127).
+- **Remote preview URLs** (`remotes:previewUrls`) check the manual host with
+  `requireOwnedHost`, not the account.
+- **Onboarding guide removed upstream (#11928).** The fork's no-Cloud
+  onboarding seam went with it; `TestForkPromptHasNoCloudSection` now covers
+  the worker, orchestrator and V2 prompts (floor 1).
+- **Retired bots.** `cli/fork_helpers.go` keeps `orDash`;
+  `cli/fork_upstream_cloud_fake_test.go` keeps upstream's Cloud fake helpers
+  for tests that still use them. `ao artifact share` on Cloud refuses in the
+  local build (`TestArtifactShareOnCloud`).
+- **Usage route.** `_shell.usage.tsx` maps upstream's `scope`/`view` search
+  onto the fork's `UsageView` tabs.
+- **Windows installer** keeps the Icosa NSIS name; upstream's ARM64 suffix is
+  not taken.
+- Guard: `upstream-guard.sh` counts `Fork: approval seam` and
+  `Fork: permission seam` markers.
