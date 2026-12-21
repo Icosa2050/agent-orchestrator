@@ -6567,7 +6567,7 @@ func TestSpawn_InheritsAutoReviewFromProjectConfig(t *testing.T) {
 func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 	boolPtr := func(b bool) *bool { return &b }
 
-	t.Run("hardcoded true default for workers and false for orchestrators", func(t *testing.T) {
+	t.Run("hardcoded false default for workers and orchestrators (fork)", func(t *testing.T) {
 		t.Setenv("AO_TERMINATE_ON_PR_MERGE", "")
 		m, st, _, _ := newManager()
 		st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: "/repo/mer", Kind: domain.ProjectKindWorkspace, Config: testRoleAgents()}
@@ -6575,8 +6575,8 @@ func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !st.sessions[s.ID].TerminateOnPRMerge {
-			t.Fatal("worker terminate_on_pr_merge must default to true")
+		if st.sessions[s.ID].TerminateOnPRMerge {
+			t.Fatal("worker terminate_on_pr_merge must default to false in the fork (FORK.md, keep sessions on merge)")
 		}
 		orch, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindOrchestrator})
 		if err != nil {
@@ -6766,8 +6766,8 @@ func TestSpawn_TerminateOnPRMergeResolution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !st.sessions[s.ID].TerminateOnPRMerge {
-			t.Fatal("initial terminate_on_pr_merge must be true")
+		if st.sessions[s.ID].TerminateOnPRMerge {
+			t.Fatal("initial terminate_on_pr_merge must be false in the fork (FORK.md, keep sessions on merge)")
 		}
 
 		// Toggle off via store and verify

@@ -62,6 +62,8 @@ src/main/linux-url-handler.test.ts 24
 src/renderer/lib/remote-host-removal.test.ts 9
 src/main/session-deep-link.test.ts 31
 src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
+src/renderer/components/ProjectClickOrchestratorNotice.test.tsx 1 fork: stays closed while Archive on merge is off, the fork default
+src/main/remotes-main.test.ts 1 maps a list of preview addresses in one call with one account check, in order
 src/main/fork-move-disabled.test.ts 2
 src/renderer/hooks/fork-move-disabled-targets.test.tsx 2
 src/main/auto-updater.test.ts 311 fork local policy blocks every acquisition/install entry point before updater I/O
@@ -84,6 +86,7 @@ backend_tests='
 ./internal/daemon ^TestForkRemoteHostPublisher 2
 ./internal/daemon ^(TestOptOut|TestForkDefaultPolicy) 5
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
+./internal/storage/sqlite/store ^TestForkArchiveOnMergeSettingDefaultsOff 1
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1
 ./internal/cli ^TestForkServeTelemetryNeedsExplicitOptIn$ 1
 ./internal/hostupdate ^TestForkHostUpdate 1

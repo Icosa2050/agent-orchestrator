@@ -523,7 +523,9 @@ export function ArchiveOnMergeNotice() {
 		!projectClickNoticeSeen ||
 		(firstRunPrompt === "pending" && (!workspaceQuery.isSuccess || projectCount === 0));
 
-	const open = !seen && !usesPreviewWorkspaceData && daemonReady && !waitingForBlockingFlow;
+	// Fork: retention seam (FORK.md). The notice says merged workers now archive;
+	// the fork keeps them open, so it shows only while the setting is on.
+	const open = !seen && !usesPreviewWorkspaceData && daemonReady && !waitingForBlockingFlow && settings?.archiveOnMerge === true;
 	const restoreFocusOnClose = useRestoreFocusOnClose(open);
 
 	useLayoutEffect(() => {

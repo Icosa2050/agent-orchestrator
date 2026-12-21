@@ -280,11 +280,28 @@ describe("ArchiveOnMergeNotice", () => {
 			settingsModal: null,
 		});
 		vi.spyOn(aoBridge.appState, "getFirstRunProjectPrompt").mockResolvedValue("seen");
+		// Fork: the notice shows only while Archive on merge is on (off by default).
+		vi.spyOn(apiClient, "GET").mockImplementation(async (path) =>
+			(path === "/api/v1/settings" ? { data: { archiveOnMerge: true } } : { data: undefined }) as never,
+		);
 		captureRendererEventMock.mockClear();
 	});
 
 	afterEach(() => {
 		vi.restoreAllMocks();
+	});
+
+	it("fork: stays closed while Archive on merge is off, the fork default", async () => {
+		vi.spyOn(apiClient, "GET").mockImplementation(async (path) =>
+			(path === "/api/v1/settings" ? { data: { archiveOnMerge: false } } : { data: undefined }) as never,
+		);
+		renderArchiveNotice();
+		await waitFor(() => expect(apiClient.GET).toHaveBeenCalledWith("/api/v1/settings", expect.anything()));
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(useUiStore.getState().archiveOnMergeNoticeOpen).toBe(false);
 	});
 
 	it("shows on first run after the update and ignores backdrop clicks and Escape", async () => {

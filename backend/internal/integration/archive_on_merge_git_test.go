@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/workspace/gitworktree"
+	"github.com/aoagents/agent-orchestrator/backend/internal/config"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/lifecycle"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
@@ -154,6 +155,7 @@ func TestKillKeepsTheSessionBranchAndItsUnpushedCommits(t *testing.T) {
 // ignored files, a dirty one is kept and recorded as preserved, and both
 // session branches keep their commits.
 func TestArchiveOnMergeAgainstRealGit(t *testing.T) {
+	t.Setenv(config.EnvTerminateOnPRMerge, "true") // Fork: archive on merge is opt-in (FORK.md).
 	ctx := context.Background()
 	s := newGitStack(t)
 

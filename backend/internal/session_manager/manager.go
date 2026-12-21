@@ -7511,7 +7511,7 @@ func resolveTerminateOnPRMerge(cfg ports.SpawnConfig, projectConfig domain.Proje
 			return v
 		}
 	}
-	return true
+	return false // Fork: retention seam (FORK.md, "Keep sessions on merge").
 }
 
 func seedRecordWithDefault(cfg ports.SpawnConfig, projectConfig domain.ProjectConfig, defaultPolicy *bool, now time.Time) domain.SessionRecord {

@@ -312,6 +312,7 @@ func TestDelegateEndpointDoesNotDependOnCodexDeviceReconciliation(t *testing.T) 
 }
 
 func TestMergedPRTerminatesWorkerByDefaultAndRespectsOptOut(t *testing.T) {
+	t.Setenv(config.EnvTerminateOnPRMerge, "true") // Fork: archive on merge is opt-in (FORK.md).
 	ctx := context.Background()
 	st := newStack(t)
 	sess, _, _, err := st.sm.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker, Branch: "b", Prompt: "do it"})
