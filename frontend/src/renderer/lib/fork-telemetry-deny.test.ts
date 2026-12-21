@@ -10,7 +10,7 @@ const beforeSend = () => buildPostHogConfig("ins_fork-deny").before_send as (eve
 
 describe("fork telemetry deny list", () => {
 	it("names the upstream events and properties the fork never sends", () => {
-		expect([...FORK_DENIED_EVENTS].sort()).toEqual(["ao.app.web_download_matched", "ao.projects.click_target_changed"]);
+		expect([...FORK_DENIED_EVENTS].sort()).toEqual(["ao.app.web_download_matched", "ao.projects.click_target_changed", "ao.sessions.archive_on_merge_changed"]);
 		for (const key of ["dead_click_zones", "toast_key", "queued_steer_count", "project_click_opens_orchestrator", "website_distinct_id", "minutes_since_download", "match_method"]) {
 			expect(FORK_DENIED_PROPERTIES).toContain(key);
 		}

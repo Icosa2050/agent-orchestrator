@@ -29,7 +29,8 @@ func TestForkDeniedEventsNeverExported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	denied := []string{"ao.pr_feedback.delivered", "ao.pr_feedback.picked_up", telemetrymeta.SCMPollSummaryEvent, "ao.scm_providers.rate_limited"}
+	denied := []string{"ao.pr_feedback.delivered", "ao.pr_feedback.picked_up", telemetrymeta.SCMPollSummaryEvent, "ao.scm_providers.rate_limited",
+		"ao.sessions.usage_limited", "ao.sessions.usage_limit_resolved", telemetrymeta.AgentSwitchStartedEvent, telemetrymeta.AgentSwitchSucceededEvent, telemetrymeta.AgentSwitchFailedEvent, telemetrymeta.AgentSwitchQueuedEvent}
 	for _, name := range denied {
 		if !forkDeniedEvent(name) {
 			t.Fatalf("%s is not in the fork deny list", name)

@@ -14,6 +14,14 @@ var forkDeniedEvents = map[string]struct{}{
 	"ao.pr_feedback.picked_up":        {}, // #10877
 	telemetrymeta.SCMPollSummaryEvent: {}, // #10877, ao.scm_polls.summarized
 	"ao.scm_providers.rate_limited":   {}, // #10877
+	// #11378: usage-limit and agent-switch funnels; they carry which other
+	// agents are ready and reset timing.
+	"ao.sessions.usage_limited":             {},
+	"ao.sessions.usage_limit_resolved":      {},
+	telemetrymeta.AgentSwitchStartedEvent:   {},
+	telemetrymeta.AgentSwitchSucceededEvent: {},
+	telemetrymeta.AgentSwitchFailedEvent:    {},
+	telemetrymeta.AgentSwitchQueuedEvent:    {},
 }
 
 func forkDeniedEvent(name string) bool {
