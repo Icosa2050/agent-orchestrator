@@ -5,7 +5,8 @@ import { setEventsConnectionState } from "./events-connection";
 import { computeSseRetryDelayMs } from "./sse-backoff";
 import { workspaceQueryKey } from "../hooks/useWorkspaceQuery";
 import { keptArtifactsQueryKey } from "../hooks/useKeptArtifacts";
-import { sessionScmSummaryQueryKey } from "../hooks/useSessionScmSummary";
+import { sessionScmSummaryQueryKey, type SessionPRSummary } from "../hooks/useSessionScmSummary";
+import { samePRUrl } from "./pr-display";
 import type { WorkspaceSummary } from "../types/workspace";
 import { conversationConfigOptionsQueryKey, conversationControllerState, conversationQueryKey, conversationQueryRoot, forgetRemoteConversationRereads, readConversationConfigOptionsNow, refreshLocalConversationTail, refreshRemoteConversationOnce } from "../hooks/useConversation";
 import {
@@ -14,7 +15,7 @@ import {
 } from "../hooks/useReviewerConversation";
 import { sessionReviewsQueryKey } from "./session-reviews";
 import { sessionUsageQueryRoot } from "../hooks/useSessionUsageSummaries";
-import { backgroundTasksQueryRoot } from "../hooks/useBackgroundTasks";
+import { backgroundTasksQueryRoot, type BackgroundTaskReading } from "../hooks/useBackgroundTasks";
 import { editorHandoffQueryKey, editorHandoffQueryRoot } from "../hooks/useEditorHandoff";
 import { shellTerminalsQueryKey, shellTerminalsQueryKeyForHost } from "../hooks/useShellTerminals";
 import { baseUrlForHost, connectedHosts, subscribeConnectedHosts } from "./host-clients";
@@ -92,6 +93,7 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 			let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 			const pendingConversationSessions = new Set<string>();
 			const pendingTurnSettingsSessions = new Set<string>();
+			const pendingTaskSessions = new Set<string>();
 			const pendingReviewerConversations = new Set<string>();
 			const pendingReviewSessions = new Set<string>();
 			const pendingInterfaceTransitionSessions = new Set<string>();
@@ -396,7 +398,10 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 					if (backgroundMembershipInvalidationPending) {
 						invalidate(backgroundTasksQueryRoot);
 						backgroundMembershipInvalidationPending = false;
+					} else {
+						for (const id of pendingTaskSessions) invalidate([...backgroundTasksQueryRoot, id]);
 					}
+					pendingTaskSessions.clear();
 					if (shellTerminalsInvalidationPending) {
 						invalidate(shellTerminalsQueryKey);
 						shellTerminalsInvalidationPending = false;
@@ -549,6 +554,11 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 								  })
 								: undefined;
 						if (typeof decoded.sessionId === "string" && decoded.sessionId) prSummarySessions.push(decoded.sessionId);
+						// Tasks of a chat with no readable provider are read again when its session changes.
+						if (decoded.type === "session_updated" && typeof decoded.sessionId === "string" && decoded.sessionId
+							&& queryClient.getQueryData<BackgroundTaskReading>([...backgroundTasksQueryRoot, decoded.sessionId])?.availability === "unavailable") {
+							pendingTaskSessions.add(decoded.sessionId);
+						}
 						// A PR moved between sessions changes both of their summaries.
 						for (const sessionId of [payload?.fromSession, payload?.toSession]) {
 							if (typeof sessionId === "string" && sessionId) prSummarySessions.push(sessionId);
@@ -652,7 +662,23 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 				const next = listed;
 				const projectLeft = [...previous.projects].some((id) => !next.projects.has(id));
 				const projectArrived = [...next.projects].some((id) => !previous.projects.has(id));
-				if (projectLeft) invalidate(sessionScmSummaryQueryKey());
+				if (projectLeft) {
+					invalidate(sessionScmSummaryQueryKey());
+				} else if (Array.isArray(cacheEvent.query.state.data)) {
+					for (const project of cacheEvent.query.state.data as WorkspaceSummary[]) {
+						for (const session of project.sessions ?? []) {
+							const prs = session.prs ?? [];
+							if (prs.length === 0) continue;
+							const key = sessionScmSummaryQueryKey(session.id);
+							if (queryClient.getQueryState(key)?.fetchStatus === "fetching") continue;
+							const cached = queryClient.getQueryData<{ prs?: SessionPRSummary[] }>(key);
+							if (!cached) continue;
+							const cachedPrs = cached.prs ?? [];
+							const missing = prs.some((pr) => !cachedPrs.some((summary) => samePRUrl(summary.url, pr.url) || samePRUrl(summary.htmlUrl, pr.url)));
+							if (missing) invalidate(key);
+						}
+					}
+				}
 				if (projectLeft || projectArrived || [...previous.sessions].some((id) => !next.sessions.has(id))) invalidate(keptArtifactsQueryKey);
 			});
 
@@ -751,6 +777,15 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 					for (const type of CDC_EVENT_TYPES) {
 						source.addEventListener(type, delivered);
 					}
+					source.addEventListener("background_tasks_changed", (event) => {
+						if (disposed || source !== connectedSource) return;
+						sawFrame();
+						let id: unknown;
+						try { id = JSON.parse((event as MessageEvent).data); } catch { return; }
+						if (typeof id !== "string" || !id) return;
+						pendingTaskSessions.add(id);
+						scheduleFlush();
+					});
 					source.addEventListener("cursor", sawFrame);
 					source.addEventListener("heartbeat", () => {
 						if (source !== connectedSource) return;

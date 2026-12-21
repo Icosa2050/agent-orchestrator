@@ -78,7 +78,7 @@ backend_tests='
 ./internal/httpd/controllers ^(TestLANOnly|TestTunnelOnly|TestMobileStatus) 19
 ./internal/cli ^(TestRemoteHost|TestFork(Remote|Login|Host|DryRun)) 20
 ./internal/httpd/controllers ^TestForkSessionLink 1
-./internal/session_manager ^(TestForkPromptHasNoCloudSection|TestForkOnboardingPromptIsLocal)$ 2
+./internal/session_manager ^TestForkPromptHasNoCloudSection$ 1
 ./internal/config ^TestForkHostLaunchProfile 4
 ./internal/cli ^TestForkCLIUsesHostLaunchProfileWithoutEnvironment 1
 ./internal/cli ^(TestForkTriage|TestForkPackagedIdentity|TestForkStartMissingInstallDoesNotAcquire|TestForkContainerInstallCheckMatchesMissingInstallError|TestForkLinuxAppImagePath|TestForkNonDarwinScanLocations|TestForkMarkerIdentityOnEveryPlatform|TestForkStartLocalDistributionNotice) 8

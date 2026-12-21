@@ -42,4 +42,24 @@ export function formatCountdown(resetsAt: string | null | undefined, now: Date):
 /** The bar tone for a used share of a limit window (upstream UsageLimits.tsx, which the fork's fleet view replaced). */
 export function usedTone(used: number): string | null {
 	return used >= 100 ? "bg-error" : used >= 75 ? "bg-warning" : null;
+export type LimitPace = {
+	atReset: number;
+	runsOutAt: Date | null;
+};
+
+const HOUR_MS = 3_600_000;
+
+export function paceToReset(startMs: number, resetMs: number, atMs: number, used: number): LimitPace | null {
+	const elapsed = atMs - startMs;
+	if (!(elapsed >= Math.min(HOUR_MS, (resetMs - startMs) / 10)) || !(resetMs > atMs) || !(used > 0) || used >= 100) return null;
+	const perMs = used / elapsed;
+	const atReset = Math.min(100, used + perMs * (resetMs - atMs));
+	const runsOut = atMs + (100 - used) / perMs;
+	return { atReset, runsOutAt: runsOut < resetMs ? new Date(runsOut) : null };
+}
+
+export function limitWindowPace(window: Pick<AgentAccountLimitWindow, "resetsAt" | "durationMinutes" | "usedPercent">, fetchedAt: string): LimitPace | null {
+	if (!window.resetsAt || !window.durationMinutes) return null;
+	const reset = Date.parse(window.resetsAt);
+	return paceToReset(reset - window.durationMinutes * 60_000, reset, Date.parse(fetchedAt), window.usedPercent);
 }

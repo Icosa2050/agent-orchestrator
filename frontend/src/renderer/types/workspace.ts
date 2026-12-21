@@ -156,16 +156,6 @@ export type WorkspaceSession = {
 	terminalGeneration?: string;
 	workspaceId: string;
 	workspaceName: string;
-	/** The bot that started this session, if one did (never set on a bot's own home session). Bot surfaces read it only while Bots Experience is on. */
-	botId?: string;
-	/** A bot's home session: its chat, which lives under the bot, not in session lists. */
-	botHome?: boolean;
-	/** Started by a bot's home session (its parent), so a bot's worker even after the bot is deleted clears `botId`. */
-	botWorker?: boolean;
-	/** The outside bot that drives this session through its Cloud key. */
-	ownerName?: string;
-	/** The session that started this one, if any. */
-	parentSessionId?: string;
 	title: string;
 	/** Raw issue/task identifier from the daemon. Intake ids are provider-prefixed. */
 	issueId?: string;
@@ -269,6 +259,10 @@ export type WorkspaceSession = {
 	movedTo?: { orgId: string; sessionId: string; at?: string };
 	/** The move to Orchestrator Cloud whose export pushed this session and did not finish. */
 	moveStarted?: string;
+	/** The outside bot that drives this session through its Cloud key. */
+	ownerName?: string;
+	/** The session that started this one, if any. */
+	parentSessionId?: string;
 	/** ISO timestamp from the daemon — used for relative time in the inspector. */
 	createdAt?: string;
 	/** ISO timestamp from the daemon. */
@@ -277,6 +271,8 @@ export type WorkspaceSession = {
 	lastUserMessageAt?: string;
 	/** ISO timestamp of human direction or deliberate same-project orchestrator direction. */
 	lastInteractionAt?: string;
+	replyAt?: string;
+	unread?: boolean;
 	/** One plain line of the newest transcript text: the agent's latest reply, or the prompt before one. */
 	latestMessage?: string;
 	isPinned?: boolean;
@@ -697,6 +693,10 @@ export type WorkspaceSummary = {
 	folderMissing?: boolean;
 	/** Automatic starts (tracker intake, schedules) the daemon paused after repeated identical failures. */
 	autoSpawnPauses?: import("../hooks/useAutoSpawnPauseNotice").AutoSpawnPause[];
+	/** How Orchestrator V2 shows the project; absent from daemons that predate V2. */
+	identity?: import("../../api/schema").components["schemas"]["OrchestratorIdentityView"];
+	/** The project's folder is one Orchestrator owns (a V2-made orchestrator's): it holds only Orchestrator's own files, never a repo. */
+	rootManaged?: boolean;
 	workspaceRepos?: WorkspaceRepoSummary[];
 	type?: "main" | "worktree";
 	orchestratorAgent?: AgentProvider;
