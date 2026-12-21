@@ -965,7 +965,9 @@ retired bots, ACP 0.118, notifications revamp). Upstream commits after
   sessions; workers spawned after that, with no explicit, project, role, daemon
   or environment policy, take the saved switch (`SetArchiveOnMergeDefault`,
   `fork_archive_on_merge_default.go`), so they archive on merge.
-  `TestForkNewWorkersFollowTheArchiveOnMergeSwitch` (protected).
+  `TestForkNewWorkersFollowTheArchiveOnMergeSwitch` and the real-git
+  `TestForkArchiveOnMergeSwitchAgainstRealGit` (default off keeps the session,
+  switch on archives it; both protected).
 - **Browser approval gate (upstream #11025 reverted).** Upstream deleted the
   risky-action approval gate. The fork restores `internal/approval`, its
   controller, the browser-service checks and the renderer approval binding;

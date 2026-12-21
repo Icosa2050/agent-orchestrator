@@ -927,8 +927,8 @@ func (c *Coordinator) PreparePiggyback(ctx context.Context, target domain.Sessio
 	if c.router != nil {
 		// Routed outside c.mu so a slow hand-off never holds up a Chat send.
 		c.mu.Unlock()
-		if batch, err = c.routePiggyback(ctx, batch); err != nil || len(batch.Reports) == 0 { // Fork: fleet seam (FORK.md).
-			return batch, err
+		if batch = c.routePiggyback(ctx, batch); len(batch.Reports) == 0 { // Fork: fleet seam (FORK.md).
+			return batch, nil
 		}
 		c.mu.Lock()
 	}

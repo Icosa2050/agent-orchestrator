@@ -27,6 +27,7 @@ type gitStack struct {
 	store     *sqlite.Store
 	manager   *sessionmanager.Manager
 	prs       *prsvc.Manager
+	lcm       *lifecycle.Manager // Fork: the archive-on-merge switch test wires it.
 }
 
 // newGitStack wires the session manager, lifecycle and PR service over a real
@@ -69,7 +70,7 @@ func newGitStack(t *testing.T) gitStack {
 		LookPath: func(string) (string, error) { return "/usr/bin/true", nil },
 	})
 	lcm.SetCompletionTerminator(manager)
-	return gitStack{git: git, repo: repo, store: store, manager: manager, prs: prsvc.New(prsvc.Deps{Writer: store, Lifecycle: lcm})}
+	return gitStack{git: git, repo: repo, store: store, manager: manager, prs: prsvc.New(prsvc.Deps{Writer: store, Lifecycle: lcm}), lcm: lcm}
 }
 
 // spawnWorker starts a worker and returns its record with the worktree path and branch.
@@ -206,6 +207,7 @@ func TestArchiveOnMergeAgainstRealGit(t *testing.T) {
 }
 
 func TestRestoreAfterMergeAgainstRealGit(t *testing.T) {
+	t.Setenv(config.EnvTerminateOnPRMerge, "true") // Fork: archive on merge is opt-in (FORK.md).
 	for name, tc := range map[string]struct {
 		branch                                 string
 		unmerged, elsewhere, setupFails, fresh bool
