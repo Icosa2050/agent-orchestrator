@@ -1017,6 +1017,7 @@ func Run(buildVersion string, taskStatus controllers.TaskStatusFunc) (retErr err
 	// commits and PRs. Wired before tracker intake starts, so a session its
 	// first poll spawns already sees the setting.
 	sessMgr.SetCommitAttributionEnabled(settingsSvc.CommitAttributionEnabled)
+	sessMgr.SetArchiveOnMergeDefault(settingsSvc.ArchiveOnMergeEnabled) // Fork: retention seam (FORK.md)
 	sessMgr.SetSkillSharingEnabled(settingsSvc.SkillSharingEnabled)
 	// The design canvas (Developer mode) gives new chat sessions the canvas tools.
 	sessMgr.SetCanvasEnabled(settingsSvc.CanvasEnabled)

@@ -613,6 +613,7 @@ type Manager struct {
 	interfaceTransition       interfaceTransitionConfig
 	logger                    *slog.Logger
 	terminateOnPRMergeDefault *bool
+	forkArchiveDefault        forkArchiveOnMergeDefault // Fork: retention seam
 
 	// shellTerminalsMu guards shellTerminals: it is late-bound (see
 	// ShellTerminalCloser) after Manager already exists, so a setter mutates it
@@ -7780,6 +7781,9 @@ func (m *Manager) seedRecord(cfg ports.SpawnConfig, projectConfig domain.Project
 	var globalDefault *bool
 	if m != nil {
 		globalDefault = m.terminateOnPRMergeDefault
+		if globalDefault == nil {
+			globalDefault = m.forkArchiveOnMergeFallback(context.Background()) // Fork: retention seam
+		}
 	}
 	return seedRecordWithDefault(cfg, projectConfig, globalDefault, now)
 }

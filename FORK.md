@@ -962,7 +962,10 @@ retired bots, ACP 0.118, notifications revamp). Upstream commits after
   `TestDefaultWorkerTerminateOnPRMergeMigration`,
   `fork-keep-on-merge-defaults.test.ts`, `ProjectClickOrchestratorNotice.test.tsx`
   (all protected). Turning the switch on does not flip flags already stored on
-  sessions.
+  sessions; workers spawned after that, with no explicit, project, role, daemon
+  or environment policy, take the saved switch (`SetArchiveOnMergeDefault`,
+  `fork_archive_on_merge_default.go`), so they archive on merge.
+  `TestForkNewWorkersFollowTheArchiveOnMergeSwitch` (protected).
 - **Browser approval gate (upstream #11025 reverted).** Upstream deleted the
   risky-action approval gate. The fork restores `internal/approval`, its
   controller, the browser-service checks and the renderer approval binding;
