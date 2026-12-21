@@ -391,6 +391,7 @@ describe("ArchiveOnMergeNotice", () => {
 		const user = userEvent.setup();
 		const readiness = { agents: [agentReadiness("claude-code", "Claude Code")] };
 		vi.spyOn(apiClient, "GET").mockImplementation(async (path) => {
+			if (path === "/api/v1/settings") return { data: { archiveOnMerge: true } } as never; // Fork: the notice needs the setting on.
 			if (path === "/api/v1/agents/readiness") return { data: readiness } as never;
 			if (path === "/api/v1/agents/installers") return { data: { agents: [{ agentId: "claude-code", methods: [{ id: "official-installer", available: true, updateAvailable: true }] }] } } as never;
 			if (path === "/api/v1/agents/install-jobs") return { data: { jobs: [] } } as never;
@@ -411,20 +412,16 @@ describe("ArchiveOnMergeNotice", () => {
 		expect(await screen.findByRole("region", { name: "Agent updates available" })).toBeInTheDocument();
 	});
 
-	it("leaves the setting off and reports nothing when Got it follows an earlier keep-open", async () => {
-		const user = userEvent.setup();
+	it("fork: after an earlier keep-open the notice stays closed, saves nothing and reports nothing", async () => {
 		mockArchiveOnMerge(false);
 		const patch = vi.spyOn(apiClient, "PATCH");
 		renderArchiveNotice();
 
-		await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
 		await waitFor(() => expect(apiClient.GET).toHaveBeenCalledWith("/api/v1/settings", expect.anything()));
 		await act(async () => {
 			await Promise.resolve();
 		});
-		await user.click(screen.getByRole("button", { name: "Got it" }));
-
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(screen.queryByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeNull();
 		expect(patch).not.toHaveBeenCalled();
 		expect(captureRendererEventMock).not.toHaveBeenCalledWith("ao.sessions.archive_on_merge_changed", expect.anything());
 	});

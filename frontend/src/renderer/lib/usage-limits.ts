@@ -1,5 +1,5 @@
 import type { components } from "../../api/schema";
-import type { AgentAccountProvider } from "../hooks/useAgentAccounts";
+import type { AgentAccountLimitWindow, AgentAccountProvider } from "../hooks/useAgentAccounts";
 
 // Fork (Icosa2050): the fleet Limits table and limit history read these.
 export type UsageLimitWindows = components["schemas"]["UsageLimitWindowsResponse"];
@@ -42,6 +42,8 @@ export function formatCountdown(resetsAt: string | null | undefined, now: Date):
 /** The bar tone for a used share of a limit window (upstream UsageLimits.tsx, which the fork's fleet view replaced). */
 export function usedTone(used: number): string | null {
 	return used >= 100 ? "bg-error" : used >= 75 ? "bg-warning" : null;
+}
+
 export type LimitPace = {
 	atReset: number;
 	runsOutAt: Date | null;

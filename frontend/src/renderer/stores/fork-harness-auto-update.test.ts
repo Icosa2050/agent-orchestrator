@@ -1,6 +1,7 @@
 // Fork (FORK.md, "Agent updates are opt-in"): automatic agent updates start
 // off and only ever run on this computer's daemon, never fanned out to hosts.
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 async function freshStore() {
@@ -23,7 +24,7 @@ describe("fork: automatic agent updates are opt-in", () => {
 	});
 
 	it("the automatic run updates only this computer's daemon", () => {
-		const source = readFileSync(new URL("../components/HarnessUpdateNotice.tsx", import.meta.url), "utf8");
+		const source = readFileSync(resolve(process.cwd(), "src/renderer/components/HarnessUpdateNotice.tsx"), "utf8");
 		expect(source).toContain("useStartHarnessUpdate();");
 		expect(source).not.toMatch(/useStartHarnessUpdate\([^)]/);
 		expect(source).not.toMatch(/clientForSessionHost|remoteHosts/);
