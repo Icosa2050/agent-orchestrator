@@ -1287,8 +1287,20 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 		if sameProject {
 			// Compared by what each mode allows: Codex's default is full access.
 			ceiling := domain.PortablePermissionMode(resolvedHarness, projectPermission)
+			// Fork: permission seam (FORK.md, "No permission bypass"). Upstream's V2
+			// orchestrators always run bypassed, so their workers get Auto. The
+			// fork keeps the orchestrator's chosen mode: a worker it starts runs
+			// at the stricter of that mode and Auto, and inherits it when stricter.
+			var forkParentMode domain.PermissionMode
+			if isOrchestrator {
+				forkParentMode = domain.PortablePermissionMode(parentHarness, parentPermission)
+			}
+			forkParentStricter := forkParentMode != "" && permissionRank(forkParentMode) < permissionRank(ports.PermissionModeAuto)
 			if ceiling == "" && v2Worker {
 				ceiling = ports.PermissionModeAuto
+				if forkParentStricter {
+					ceiling = forkParentMode
+				}
 			} else if ceiling == "" && isOrchestrator {
 				ceiling = domain.PortablePermissionMode(parentHarness, parentPermission)
 				if ceiling == "" {
@@ -1304,6 +1316,10 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 				if requested == "" {
 					requested = parentPermission
 				}
+			}
+			if isOrchestrator && v2Worker && forkParentStricter && requested == "" && projectPermission == "" { // Fork: permission seam
+				cfg.AgentConfig.Permissions = parentPermission
+				requested = parentPermission
 			}
 			if isOrchestrator && v2Worker && requested == "" && projectPermission == "" && appPermissions != "" &&
 				permissionRank(domain.PortablePermissionMode(resolvedHarness, appPermissions)) < permissionRank(ceiling) {

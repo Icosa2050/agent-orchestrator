@@ -91,6 +91,7 @@ backend_tests='
 ./internal/storage/sqlite/store ^TestForkArchiveOnMergeSettingDefaultsOff 1
 ./internal/daemon ^TestForkBrowserApprovalGateIsWired$ 1
 ./internal/service/chat ^TestForkOrchestratorKeepsTheUsersPermissions$ 1
+./internal/session_manager ^TestForkV2WorkerKeepsTheOrchestratorsStricterMode$ 1
 ./internal/approval ^Test 38
 ./internal/service/browser ^(TestRiskyClick|TestBenignClickNeverAsks|TestEveryGatedActionPathIsChecked|TestChromeModeIsGated|TestApprovalTimeoutDenies) 6
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1

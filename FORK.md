@@ -983,6 +983,10 @@ retired bots, ACP 0.118, notifications revamp). Upstream commits after
   `Fork: permission seam`), and `FORK_ORCHESTRATOR_PERMISSIONS_FIXED = false`
   keeps the picker in `SessionChatSurface.tsx`.
   `TestForkOrchestratorKeepsTheUsersPermissions`, `fork-permissions.test.ts`.
+  A worker a V2 orchestrator starts runs at the stricter of the orchestrator's
+  mode and Auto (upstream assumes a bypassed orchestrator and gives Auto), and
+  inherits that mode when nothing is requested (`manager.go`, `Fork: permission
+  seam`). `TestForkV2WorkerKeepsTheOrchestratorsStricterMode` (protected).
 - **Agent auto-updates opt-in.** `harness-auto-update-store.ts` starts off and
   turns on only for a stored `"true"`; `HarnessUpdateNotice` updates the
   local host only. `fork-harness-auto-update.test.ts` (protected).
