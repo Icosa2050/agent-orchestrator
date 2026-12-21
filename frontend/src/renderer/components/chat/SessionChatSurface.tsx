@@ -89,6 +89,7 @@ import { startingConversationSnapshot } from "./OrchestratorStartingChat";
 import { hasProviderPermissionMode, withUltracode } from "./TurnSettingsBar";
 import { useComposerReferences } from "./useComposerReferences";
 import { withoutRemoteControlNotices } from "../../lib/remote-control-notice";
+import { FORK_ORCHESTRATOR_PERMISSIONS_FIXED } from "../../../shared/fork-permissions";
 
 export interface ConversationWorkState {
 	controllerBusy: boolean;
@@ -533,7 +534,8 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 	const fixedPermissionsCandidate = ownerSettings?.orchestratorMode === "v2" && session.kind === "orchestrator" && !session.cloud;
 	const orchestratorAgentModes = useChatPermissionModes(hostId, fixedPermissionsCandidate ? currentHarness : undefined);
 	const orchestratorModesKnown = currentHarness ? orchestratorAgentModes?.modes.get(currentHarness) : undefined;
-	const permissionsFixed = fixedPermissionsCandidate && (!orchestratorModesKnown || orchestratorModesKnown.includes("bypass-permissions"));
+	// Fork: no permission bypass (shared/fork-permissions.ts).
+	const permissionsFixed = FORK_ORCHESTRATOR_PERMISSIONS_FIXED && fixedPermissionsCandidate && (!orchestratorModesKnown || orchestratorModesKnown.includes("bypass-permissions"));
 	const pendingPermissionModes = displayedSwitch ? permissionModes?.modes.get(displayedSwitch.harness) : undefined;
 	// Why the picked agent has no modes, once its Chat check has failed.
 	const pendingUnavailable = displayedSwitch ? permissionModes?.unavailable.get(displayedSwitch.harness) : undefined;

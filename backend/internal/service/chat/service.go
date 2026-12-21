@@ -3872,7 +3872,7 @@ func (s *Service) sessionPermissionsFixed(ctx context.Context, controller *Contr
 }
 
 func (s *Service) fixedPermissionsFor(ctx context.Context, kind domain.SessionKind, harness domain.AgentHarness) (ports.PermissionMode, bool, error) {
-	if kind != domain.KindOrchestrator || s.orchestratorsBypass == nil {
+	if !forkOrchestratorBypass.Load() || kind != domain.KindOrchestrator || s.orchestratorsBypass == nil { // Fork: permission seam (FORK.md).
 		return "", false, nil
 	}
 	v2, err := s.orchestratorsBypass(ctx)

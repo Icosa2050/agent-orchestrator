@@ -280,9 +280,10 @@ scan_lines "+" "" "$secrets" |
 # (and every "Fork: move disabled" line, FORK.md "Move disabled")
 # (and every "Fork: lend seam" line, FORK.md "Lent computer use checks the chat's target")
 # (and every "Fork: approval seam" line, FORK.md "Browser approval gate")
+# (and every "Fork: permission seam" line, FORK.md "No permission bypass")
 # at the merge base must survive in HEAD. An upstream-only range has none at
 # its merge base; a sync merge or a PR re-run against fork main has them all.
-seam_marker='Fork: ((fleet|usage|report|disk|retention|auth|telemetry|update|lend|approval) seam|move disabled)'
+seam_marker='Fork: ((fleet|usage|report|disk|retention|auth|telemetry|update|lend|approval|permission) seam|move disabled)'
 seam_counts() { # $1: revision; prints "path count" per file with markers
 	git grep -c -E "$seam_marker" "$1" -- ':/' 2>/dev/null | sed "s|^$1:||" | awk -F: '{ print $1 " " $2 }' || true
 }

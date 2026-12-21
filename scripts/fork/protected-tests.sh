@@ -62,6 +62,7 @@ src/main/linux-url-handler.test.ts 24
 src/renderer/lib/remote-host-removal.test.ts 9
 src/main/session-deep-link.test.ts 31
 src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
+src/shared/fork-permissions.test.ts 2
 src/renderer/components/ProjectClickOrchestratorNotice.test.tsx 1 fork: stays closed while Archive on merge is off, the fork default
 src/main/remotes-main.test.ts 1 maps a list of preview addresses in one call with one account check, in order
 src/main/fork-move-disabled.test.ts 2
@@ -88,6 +89,7 @@ backend_tests='
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
 ./internal/storage/sqlite/store ^TestForkArchiveOnMergeSettingDefaultsOff 1
 ./internal/daemon ^TestForkBrowserApprovalGateIsWired$ 1
+./internal/service/chat ^TestForkOrchestratorKeepsTheUsersPermissions$ 1
 ./internal/approval ^Test 38
 ./internal/service/browser ^(TestRiskyClick|TestBenignClickNeverAsks|TestEveryGatedActionPathIsChecked|TestChromeModeIsGated|TestApprovalTimeoutDenies) 6
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1
