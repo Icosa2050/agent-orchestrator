@@ -62,6 +62,10 @@ src/main/linux-url-handler.test.ts 24
 src/renderer/lib/remote-host-removal.test.ts 9
 src/main/session-deep-link.test.ts 31
 src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
+src/shared/fork-permissions.test.ts 2
+src/renderer/stores/fork-harness-auto-update.test.ts 3
+src/renderer/components/ProjectClickOrchestratorNotice.test.tsx 1 fork: stays closed while Archive on merge is off, the fork default
+src/main/remotes-main.test.ts 1 maps a list of preview addresses in one call with one account check, in order
 src/main/fork-move-disabled.test.ts 2
 src/renderer/hooks/fork-move-disabled-targets.test.tsx 2
 src/main/auto-updater.test.ts 311 fork local policy blocks every acquisition/install entry point before updater I/O
@@ -76,7 +80,7 @@ backend_tests='
 ./internal/httpd/controllers ^(TestLANOnly|TestTunnelOnly|TestMobileStatus) 19
 ./internal/cli ^(TestRemoteHost|TestFork(Remote|Login|Host|DryRun)) 20
 ./internal/httpd/controllers ^TestForkSessionLink 1
-./internal/session_manager ^(TestForkPromptHasNoCloudSection|TestForkOnboardingPromptIsLocal)$ 2
+./internal/session_manager ^TestForkPromptHasNoCloudSection$ 1
 ./internal/config ^TestForkHostLaunchProfile 4
 ./internal/cli ^TestForkCLIUsesHostLaunchProfileWithoutEnvironment 1
 ./internal/cli ^(TestForkTriage|TestForkPackagedIdentity|TestForkStartMissingInstallDoesNotAcquire|TestForkContainerInstallCheckMatchesMissingInstallError|TestForkLinuxAppImagePath|TestForkNonDarwinScanLocations|TestForkMarkerIdentityOnEveryPlatform|TestForkStartLocalDistributionNotice) 8
@@ -84,6 +88,12 @@ backend_tests='
 ./internal/daemon ^TestForkRemoteHostPublisher 2
 ./internal/daemon ^(TestOptOut|TestForkDefaultPolicy) 5
 ./internal/storage/sqlite/store ^TestForkSessionRetention 1
+./internal/storage/sqlite/store ^TestForkArchiveOnMergeSettingDefaultsOff 1
+./internal/daemon ^TestForkBrowserApprovalGateIsWired$ 1
+./internal/service/chat ^TestForkOrchestratorKeepsTheUsersPermissions$ 1
+./internal/session_manager ^TestForkV2WorkerKeepsTheOrchestratorsStricterMode$ 1
+./internal/approval ^Test 38
+./internal/service/browser ^(TestRiskyClick|TestBenignClickNeverAsks|TestEveryGatedActionPathIsChecked|TestChromeModeIsGated|TestApprovalTimeoutDenies) 6
 ./internal/storage/sqlite/store ^TestForkCommitAttributionDefaultsOff$ 1
 ./internal/cli ^TestForkServeTelemetryNeedsExplicitOptIn$ 1
 ./internal/hostupdate ^TestForkHostUpdate 1
@@ -114,6 +124,8 @@ backend_tests='
 ./internal/storage/sqlite ^TestForkAgentLimitPeriodsAnyProviderUpDown$ 1
 ./internal/storage/sqlite ^(TestOpenRefuses|TestOpenWithSchemaPolicyAllowsANewerDatabase|TestOpenAcceptsDatabaseAtTheEmbeddedHead) 6
 ./internal/session_manager ^TestForkKeepSessionsOnMerge 2
+./internal/session_manager ^TestForkNewWorkersFollowTheArchiveOnMergeSwitch$ 1
+./internal/integration ^TestForkArchiveOnMergeSwitchAgainstRealGit$ 1
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
 ./internal/cli ^TestForkUpdate 2
 ./internal/httpd ^TestForkMoveDisabled 3

@@ -40,7 +40,7 @@ func (c *Coordinator) routeClaimed(ctx context.Context, batch PreparedBatch) (bo
 	if !handled {
 		return false, nil
 	}
-	nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC())
+	nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC(), "")
 	if err != nil {
 		return true, err
 	}
@@ -66,24 +66,24 @@ func (c *Coordinator) noteAcknowledged(batch PreparedBatch, nAcked int) {
 // never refused because of routing: a failed release or acknowledgement only
 // leaves the batch claimed, which daemon start requeues (RequeueClaimedReports)
 // and Route treats idempotently.
-func (c *Coordinator) routePiggyback(ctx context.Context, batch PreparedBatch) (PreparedBatch, error) {
+func (c *Coordinator) routePiggyback(ctx context.Context, batch PreparedBatch) PreparedBatch {
 	if len(batch.Reports) == 0 {
-		return batch, nil
+		return batch
 	}
 	handled, err := c.router.Route(ctx, batch.ProjectID, cloneReports(batch.Reports))
 	switch {
 	case err != nil:
 		_ = c.deferRouted(ctx, batch, err)
 	case handled:
-		if nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC()); err == nil {
+		if nAcked, err := c.store.AcknowledgeReportBatch(ctx, batch.ProjectID, batch.Token, c.now().UTC(), ""); err == nil {
 			c.mu.Lock()
 			c.noteAcknowledged(batch, nAcked)
 			c.mu.Unlock()
 		}
 	default:
-		return batch, nil
+		return batch
 	}
-	return PreparedBatch{}, nil
+	return PreparedBatch{}
 }
 
 // deferRouted makes a batch the router failed on pending again after the

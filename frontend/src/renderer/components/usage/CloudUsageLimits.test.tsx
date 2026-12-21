@@ -155,4 +155,35 @@ describe("CloudUsageLimits", () => {
 		expect(screen.getByText("No Cloud subscription logins")).toBeInTheDocument();
 		expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 	});
+
+	it("hides pace projection when the reading is stale, reset, signed out, or limited", () => {
+		const staleId = "33333333-3333-4333-8333-333333333333";
+		const signedOutId = "66666666-6666-4666-8666-666666666666";
+		const limitedId = "77777777-7777-4777-8777-777777777777";
+		const resetId = "88888888-8888-4888-8888-888888888888";
+		render(<CloudUsageLimits
+			now={now}
+			accounts={[
+				account({ id: staleId, email: "stale@example.com" }),
+				account({ id: signedOutId, email: "signedout@example.com", isDefault: false, validationState: "invalid" }),
+				account({ id: limitedId, email: "limited@example.com", isDefault: false }),
+				account({ id: resetId, email: "reset@example.com", isDefault: false }),
+			]}
+			limits={[
+				reading({ accountId: staleId, observedAt: "2026-11-30T09:00:00Z", windows: [
+					{ id: "five_hour", label: "Session (5h)", usedPercent: 50, durationMinutes: 300, resetsAt: "2026-11-30T13:00:00Z" },
+				] }),
+				reading({ accountId: signedOutId, observedAt: "2026-11-30T11:55:00Z", windows: [
+					{ id: "five_hour", label: "Session (5h)", usedPercent: 50, durationMinutes: 300, resetsAt: "2026-11-30T14:55:00Z" },
+				] }),
+				reading({ accountId: limitedId, status: "rejected", limitedUntil: "2026-11-30T14:00:00Z", observedAt: "2026-11-30T11:55:00Z", windows: [
+					{ id: "five_hour", label: "Session (5h)", usedPercent: 50, durationMinutes: 300, resetsAt: "2026-11-30T14:55:00Z" },
+				] }),
+				reading({ accountId: resetId, observedAt: "2026-11-30T11:55:00Z", windows: [
+					{ id: "five_hour", label: "Session (5h)", usedPercent: 50, durationMinutes: 300, resetsAt: "2026-11-30T11:58:00Z" },
+				] }),
+			]}
+		/>);
+		expect(screen.queryByText(/At this pace/)).not.toBeInTheDocument();
+	});
 });

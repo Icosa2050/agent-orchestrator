@@ -4,12 +4,9 @@ package browser
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 
@@ -26,16 +23,8 @@ var actions = map[string]struct{}{
 	"network-status": {}, "network-list": {}, "network-stop": {}, "network-clear": {},
 	"console": {}, "errors": {}, "frame": {}, "dialog": {},
 	"devtools-open": {}, "devtools-close": {}, "target": {}, "profile": {},
-	"fill-secret": {}, "login": {}, "app-highlight": {},
+	"fill-secret": {}, "login": {},
 }
-
-// AppHighlightTargets are the parts of the desktop app `ao app highlight` can
-// outline. Named, not CSS selectors, so a redesign cannot break an agent's
-// prompt; each is a data-ao-target attribute in the renderer.
-var AppHighlightTargets = []string{"add-project", "new-session", "new-chat", "board", "settings-agents", "mobile-pair", "cloud-sign-in"}
-
-// AppHighlightNoteMax caps the note shown beside the outline, in characters.
-const AppHighlightNoteMax = 80
 
 type sessionReader interface {
 	Get(ctx context.Context, id domain.SessionID) (domain.Session, error)
@@ -159,19 +148,6 @@ func (s *Service) Execute(
 		result, err := s.target(sessionID, args)
 		return result, action, err
 	}
-	if action == "app-highlight" {
-		if session.RequestedOutput != domain.RequestedOutputOnboarding {
-			return browserruntime.Result{}, action, apierr.Forbidden("APP_HIGHLIGHT_FORBIDDEN", "Only onboarding chat sessions can highlight the desktop app")
-		}
-		// Outlines part of the desktop app itself, never a page: always the
-		// desktop runtime, whichever browser the session drives, and nothing
-		// to approve since it only draws.
-		if err := validateAppHighlight(args); err != nil {
-			return browserruntime.Result{}, action, err
-		}
-		result, err := s.runtime.Execute(ctx, sessionID, action, args)
-		return result, action, err
-	}
 	if mac, on := s.lent(); on {
 		if _, ok := credentialActions[action]; ok {
 			return browserruntime.Result{}, action, browserruntime.CommandError{Code: "LEND_ACTION_REFUSED", Message: action + " can't run while " + mac + " lends its browser."}
@@ -257,6 +233,10 @@ type sessionDestroyer interface {
 	DestroySession(ctx context.Context, sessionID domain.SessionID) error
 }
 
+type forceSessionDestroyer interface {
+	ForceDestroySession(ctx context.Context, sessionID domain.SessionID) error
+}
+
 // Lifecycle tears down a session's browser state in every runtime and forgets
 // its target. It implements the session manager's browser lifecycle hook.
 type Lifecycle struct {
@@ -268,15 +248,27 @@ type Lifecycle struct {
 
 // DestroySession releases the session in every runtime that may hold it.
 func (l Lifecycle) DestroySession(ctx context.Context, sessionID domain.SessionID) error {
-	var errs []error
-	if l.Panel != nil {
-		errs = append(errs, l.Panel.DestroySession(ctx, sessionID))
-	}
-	if l.Chrome != nil {
-		errs = append(errs, l.Chrome.DestroySession(ctx, sessionID))
-	}
-	if l.Lender != nil {
-		errs = append(errs, l.Lender.DestroySession(ctx, sessionID))
+	return l.destroy(ctx, sessionID, false)
+}
+
+// ForceDestroySession tears down the session in every runtime without retaining visible panel views.
+func (l Lifecycle) ForceDestroySession(ctx context.Context, sessionID domain.SessionID) error {
+	return l.destroy(ctx, sessionID, true)
+}
+
+func (l Lifecycle) destroy(ctx context.Context, sessionID domain.SessionID, force bool) error {
+	errs := make([]error, 0, 4)
+	for _, destroyer := range []sessionDestroyer{l.Panel, l.Chrome, l.Lender} {
+		if destroyer == nil {
+			continue
+		}
+		if force {
+			if forced, ok := destroyer.(forceSessionDestroyer); ok {
+				errs = append(errs, forced.ForceDestroySession(ctx, sessionID))
+				continue
+			}
+		}
+		errs = append(errs, destroyer.DestroySession(ctx, sessionID))
 	}
 	errs = append(errs, l.Targets.Delete(sessionID))
 	return errors.Join(errs...)
@@ -303,18 +295,4 @@ func (s *Service) authorizedSession(ctx context.Context, sessionID domain.Sessio
 		return domain.Session{}, apierr.Forbidden("BROWSER_CAPABILITY_INVALID", "Browser capability is invalid")
 	}
 	return session, nil
-}
-
-func validateAppHighlight(args map[string]interface{}) error {
-	target, _ := args["target"].(string)
-	if !slices.Contains(AppHighlightTargets, target) {
-		return apierr.Invalid("INVALID_ARGUMENT", "target must be one of: "+strings.Join(AppHighlightTargets, ", "), nil)
-	}
-	if note, ok := args["note"]; ok {
-		text, isString := note.(string)
-		if !isString || utf8.RuneCountInString(text) > AppHighlightNoteMax {
-			return apierr.Invalid("INVALID_ARGUMENT", fmt.Sprintf("note must be text of at most %d characters", AppHighlightNoteMax), nil)
-		}
-	}
-	return nil
 }

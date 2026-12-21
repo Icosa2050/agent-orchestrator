@@ -993,6 +993,8 @@ func TestSessionLifecycleMessengerCarriesClientMessageID(t *testing.T) {
 	}
 }
 
+func (f *fakeSessionLifecycle) HoldsArchive(context.Context, domain.SessionID) bool { return false }
+
 func (f *fakeSessionLifecycle) Kill(_ context.Context, _ domain.SessionID) (bool, error) {
 	return false, nil
 }
@@ -1045,14 +1047,22 @@ func (*fakeSessionLifecycle) SessionRuntimeEnv(context.Context, domain.SessionRe
 func (*fakeSessionLifecycle) SetVersionTelemetry(ports.EventSink)                                {}
 func (*fakeSessionLifecycle) SetVersionRefreshPolicy(func() sessionmanager.VersionRefreshPolicy) {}
 func (*fakeSessionLifecycle) SetComputerUseEnabled(func(context.Context) bool)                   {}
-func (*fakeSessionLifecycle) SetComputerUseRemote(func(context.Context) (string, string))        {}
-func (*fakeSessionLifecycle) SetComputerUseBinding(func(string, string))                         {}
+func (*fakeSessionLifecycle) SetOrchestratorMode(func(context.Context) (domain.OrchestratorMode, error)) {
+}
+func (*fakeSessionLifecycle) MoveTerminalOrchestratorsToChat(context.Context) error { return nil }
+
+func (*fakeSessionLifecycle) RefreshOrchestratorPrompts(context.Context, domain.ProjectID) error {
+	return nil
+}
+func (*fakeSessionLifecycle) SetComputerUseRemote(func(context.Context) (string, string)) {}
+func (*fakeSessionLifecycle) SetComputerUseBinding(func(string, string))                  {}
 func (*fakeSessionLifecycle) SetComputerUseSessionTarget(func(context.Context, string) (string, string, bool)) {
 }
 func (*fakeSessionLifecycle) SetSessionConnectors(func(context.Context, sessionmanager.SessionConnectorsInput) []ports.ChatMCPServerConfig) {
 }
 func (*fakeSessionLifecycle) SetDevicesOffered(func() bool)                          {}
 func (*fakeSessionLifecycle) SetCommitAttributionEnabled(func(context.Context) bool) {}
+func (*fakeSessionLifecycle) SetArchiveOnMergeDefault(func(context.Context) bool)    {}
 func (*fakeSessionLifecycle) SetSkillSharingEnabled(func(context.Context) bool)      {}
 func (*fakeSessionLifecycle) SetCanvasEnabled(func(context.Context) bool)            {}
 func (*fakeSessionLifecycle) SetClaudeInChrome(func(context.Context) domain.ClaudeInChromeMode, func(domain.ClaudeInChromeMode, map[string]string, string) bool) {
@@ -1235,3 +1245,11 @@ func writeFakeExecutable(t *testing.T, path string) {
 		t.Fatalf("write fake executable %s: %v", path, err)
 	}
 }
+
+func (f *fakeSessionLifecycle) RefreshReposFiles(context.Context) error { return nil }
+
+func (f *fakeSessionLifecycle) WriteProjectFiles(context.Context, domain.ProjectID) error {
+	return nil
+}
+
+func (f *fakeSessionLifecycle) SetOwnedRootRepairer(sessionmanager.OwnedRootRepairer) {}

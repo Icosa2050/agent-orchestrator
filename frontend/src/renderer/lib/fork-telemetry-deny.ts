@@ -10,6 +10,8 @@ export const FORK_DENIED_EVENTS: ReadonlySet<string> = new Set([
 	"ao.app.web_download_matched",
 	// #10655: the project-click target preference.
 	"ao.projects.click_target_changed",
+	// #11127: the archive-on-merge switch and its notice.
+	"ao.sessions.archive_on_merge_changed",
 ]);
 
 /** Properties stripped from every event that still goes out. */

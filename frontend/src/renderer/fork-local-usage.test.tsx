@@ -14,6 +14,11 @@ import { buildCommands } from "./lib/command-palette";
 import { Route as UsageRoute } from "./routes/_shell.usage";
 import { useUiStore } from "./stores/ui-store";
 
+// Fork: the /usage route reads its search and history entry; this test renders it without a router.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-router")>()),
+	useRouterState: () => undefined,
+}));
 vi.mock("./components/NotificationCenter", () => ({ NotificationCenter: () => null }));
 vi.mock("./hooks/useWorkspaceQuery", () => ({ useWorkspaceQuery: () => ({ data: [] }) }));
 vi.mock("./hooks/useUsageReport", async (importOriginal) => ({
@@ -63,6 +68,7 @@ function renderPage(Page: ComponentType) {
 it("routes /usage to the Usage page without Developer Mode", async () => {
 	const Page = UsageRoute.options.component;
 	expect(Page).toBeDefined();
+	vi.spyOn(UsageRoute, "useSearch").mockReturnValue({} as never);
 	await (Page as { preload?: () => Promise<void> }).preload?.();
 	renderPage(Page as ComponentType);
 	expect(await screen.findByRole("heading", { name: "Usage", level: 1 })).toBeInTheDocument();

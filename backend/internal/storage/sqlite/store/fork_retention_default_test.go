@@ -33,3 +33,16 @@ func TestForkCommitAttributionDefaultsOff(t *testing.T) {
 		t.Fatal("CommitAttribution is on for a fresh database; want off")
 	}
 }
+
+// Fork (FORK.md, "Keep sessions on merge"): upstream #11127's app-wide
+// Archive on merge switch starts off, so merged workers stay open.
+func TestForkArchiveOnMergeSettingDefaultsOff(t *testing.T) {
+	s := newTestStore(t)
+	settings, err := s.GetAppSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.ArchiveOnMerge {
+		t.Fatal("ArchiveOnMerge is on for a fresh database; want off")
+	}
+}

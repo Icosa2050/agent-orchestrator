@@ -32,7 +32,7 @@ import { UsageLimitPeaks } from "./UsageLimitPeaks";
 import { UsageSkeleton } from "./UsageSkeleton";
 import { UsageSpend } from "./UsageSpend";
 
-type UsageTab = "spend" | "limits";
+export type UsageTab = "spend" | "limits";
 const VIEWS: UsageTab[] = ["spend", "limits"];
 const ALL_PROJECTS = "all";
 const PERIODS = [
@@ -51,9 +51,9 @@ function useNow(intervalMs: number): Date {
 	return now;
 }
 
-export function UsageView() {
+export function UsageView({ initialView = "spend" }: { initialView?: UsageTab } = {}) {
 	const { t, i18n } = useTranslation();
-	const [tab, setTab] = useState<UsageTab>("spend");
+	const [tab, setTab] = useState<UsageTab>(initialView);
 	const showGlobalToast = useUiStore((state) => state.showGlobalToast);
 	// Fork (Icosa2050): the local build leads with raw token counts, not cost estimates.
 	const [unit, setUnit] = useState<UsageUnit>(LOCAL_DISTRIBUTION ? "tokens" : "cost");

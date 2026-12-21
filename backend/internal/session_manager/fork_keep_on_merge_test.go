@@ -23,7 +23,7 @@ import (
 
 func TestForkKeepSessionsOnMergeByDefault(t *testing.T) {
 	t.Setenv(config.EnvTerminateOnPRMerge, "")
-	for _, kind := range []domain.SessionKind{domain.KindWorker, domain.KindOrchestrator, domain.KindBot, ""} {
+	for _, kind := range []domain.SessionKind{domain.KindWorker, domain.KindOrchestrator, ""} {
 		if resolveTerminateOnPRMerge(ports.SpawnConfig{Kind: kind}, domain.ProjectConfig{}, nil) {
 			t.Fatalf("a %q session with no explicit choice archives on merge; the fork keeps it open", kind)
 		}
