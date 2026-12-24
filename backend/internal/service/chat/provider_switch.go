@@ -832,6 +832,8 @@ func (s *Service) switchProviderAgent(ctx context.Context, id domain.SessionID, 
 	if err := s.store.RecordUsage(operationCtx, conversation.ID, domain.ConversationUsage{}); err != nil {
 		s.log.Warn("clear source usage before provider switch", "session", id, "error", err)
 	}
+	// The target starts from the launch system prompt, so it is given the current project instructions again.
+	s.projectInstructionsHistoryChanged(operationCtx, id)
 	targetStarted := time.Now()
 	target, err := s.startLocked(operationCtx, targetCfg)
 	if err != nil {

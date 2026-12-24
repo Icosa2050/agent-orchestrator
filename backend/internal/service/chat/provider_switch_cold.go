@@ -278,6 +278,8 @@ func (s *Service) coldSwitchProvider(
 		if err := s.store.RecordUsage(operationCtx, conversation.ID, domain.ConversationUsage{}); err != nil {
 			s.log.Warn("clear source usage before provider switch", "session", id, "error", err)
 		}
+		// The target starts from the launch system prompt, so it is given the current project instructions again.
+		s.projectInstructionsHistoryChanged(operationCtx, id)
 		target, err := s.startLocked(operationCtx, targetCfg)
 		if err != nil {
 			return errors.Errorf("start target provider: %w", err)

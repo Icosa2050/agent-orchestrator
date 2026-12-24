@@ -202,3 +202,27 @@ func TestRetryOfReplayedInputEndsWithTheCurrentRules(t *testing.T) {
 		t.Fatalf("history changes = %d, delivered = %v", changes, delivered)
 	}
 }
+
+func TestFreshSessionResendsTheCurrentRules(t *testing.T) {
+	h, _, driver := newEditHarness(t, false)
+	rules := installProjectInstructions(h)
+	ctx := context.Background()
+	rules.edit("rev-1")
+	completeTurn(t, h, "before reset", "provider-turn-1")
+	h.awaitSnapshot(t, func(s store.ConversationSnapshot) bool {
+		return len(s.Turns) == 1 && s.Turns[0].State == domain.TurnStateCompleted
+	})
+	request := domain.ProviderSwitchRequest{TargetHarness: domain.HarnessCodex, ResetContext: true, IdempotencyKey: "fresh:rules"}
+	if _, err := h.svc.SwitchProviderAndSend(ctx, testSession, request, ports.ChatUserMessage{
+		Text: "after reset", ClientMessageID: "fresh-rules", Origin: domain.MessageOriginHuman,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	awaitSentTexts(driver.fresh, 1)
+	if text := continuationProviderContext(driver.fresh.sentMessages()[0]); !strings.Contains(text, rulesNote+" rev-1") {
+		t.Fatalf("first input after reset = %q, want the current rules", text)
+	}
+	if delivered, changes := rules.state(); changes != 1 || len(delivered) != 2 {
+		t.Fatalf("history changes = %d, delivered = %v", changes, delivered)
+	}
+}
