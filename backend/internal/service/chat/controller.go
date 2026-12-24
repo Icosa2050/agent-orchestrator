@@ -276,7 +276,9 @@ type Controller struct {
 	prChanged          func(domain.SessionID)
 	prCreated          func(domain.SessionID, []string)
 	// turnsDispatched is Options.TurnsDispatched; set after construction.
-	turnsDispatched        func(domain.SessionID, []string)
+	turnsDispatched func(domain.SessionID, []string)
+	// providerInputAccepted sees the text of each input the provider accepted; set after construction.
+	providerInputAccepted  func(context.Context, domain.SessionID, string)
 	telemetry              *chatTelemetry
 	onCodexCapacityChanged func(domain.SessionID, string, ports.CodexCapacityObservation)
 	// queuedSwitch asks for the switch the message at the head of the queue waits
@@ -2472,6 +2474,7 @@ func (c *Controller) dispatch(
 	if !hasDeferredStart {
 		providerAccepted = true
 		c.reportDispatched(clientIDs...)
+		c.reportProviderInput(ctx, msg.Text)
 		if err := c.store.MarkQueuedBatchStarted(context.WithoutCancel(ctx), c.conversation.ID, followers, c.now()); err != nil {
 			c.log.Error("failed to record queued batch acceptance", "error", err)
 		}
@@ -2524,6 +2527,7 @@ func (c *Controller) dispatch(
 		}
 		// ACP reports no separate acceptance, so its pickup ends at this start.
 		c.reportDispatched(clientIDs...)
+		c.reportProviderInput(ctx, msg.Text)
 	}
 	if len(followers) > 0 {
 		if err := c.store.CompleteQueuedBatch(context.WithoutCancel(ctx), c.conversation.ID, followers, ref.ProviderTurnID, "", c.now()); err != nil {
@@ -2975,6 +2979,12 @@ func queuedClientIDs(batch []domain.QueuedTurn) []string {
 func (c *Controller) reportDispatched(clientMessageIDs ...string) {
 	if c.turnsDispatched != nil {
 		c.turnsDispatched(c.sessionID, clientMessageIDs)
+	}
+}
+
+func (c *Controller) reportProviderInput(ctx context.Context, text string) {
+	if c.providerInputAccepted != nil {
+		c.providerInputAccepted(context.WithoutCancel(ctx), c.sessionID, text)
 	}
 }
 

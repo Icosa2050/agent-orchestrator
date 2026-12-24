@@ -7644,30 +7644,62 @@ func TestProjectInstructionsNoticeTellsExistingSessionOfRuleEdits(t *testing.T) 
 		project.Config.AgentRules = rules
 		st.projects["mer"] = project
 	}
-
-	if _, ok := st.rulesHash[rec.ID]; !ok {
-		t.Fatal("spawn did not record the session's starting project rules")
+	if got := st.rulesHash[rec.ID]; got != projectRulesRevision("Rule one.") {
+		t.Fatalf("spawn recorded %q, want the starting rules' revision", got)
 	}
-	if note, _ := m.ProjectInstructionsNotice(ctx, rec); note != "" {
+	if note := m.ProjectInstructionsNotice(ctx, rec); note != "" {
 		t.Fatalf("unchanged rules gave a notice: %q", note)
 	}
 
 	setRules("Rule two.")
-	note, accepted := m.ProjectInstructionsNotice(ctx, rec)
-	if !strings.HasPrefix(note, projectRulesChangedNotice) || !strings.Contains(note, "Rule two.") || strings.Contains(note, "Rule one.") {
+	note := m.ProjectInstructionsNotice(ctx, rec)
+	if !strings.HasPrefix(note, "Orchestrator project instructions changed since this session started (revision "+projectRulesRevision("Rule two.")+")") ||
+		!strings.Contains(note, "Rule two.") || strings.Contains(note, "Rule one.") {
 		t.Fatalf("changed rules notice = %q", note)
 	}
-	if again, _ := m.ProjectInstructionsNotice(ctx, rec); again != note {
-		t.Fatalf("a notice that never reached the agent must repeat, got %q", again)
+	m.ProjectInstructionsDelivered(ctx, rec.ID, "queued but cancelled, no notice in it")
+	if again := m.ProjectInstructionsNotice(ctx, rec); again != note {
+		t.Fatalf("a notice the provider never accepted must repeat, got %q", again)
 	}
-	accepted()
-	if note, _ := m.ProjectInstructionsNotice(ctx, rec); note != "" {
-		t.Fatalf("told rules gave a second notice: %q", note)
+	m.ProjectInstructionsDelivered(ctx, rec.ID, "hello\n\n<ao-worker-reports>\n"+note+"\n</ao-worker-reports>")
+	if note := m.ProjectInstructionsNotice(ctx, rec); note != "" {
+		t.Fatalf("delivered rules gave a second notice: %q", note)
 	}
 
 	setRules("")
-	if note, _ := m.ProjectInstructionsNotice(ctx, rec); note != projectRulesRemovedNotice {
+	if note := m.ProjectInstructionsNotice(ctx, rec); note != fmt.Sprintf(projectRulesRemovedNotice, projectRulesRevision("")) {
 		t.Fatalf("removed rules notice = %q", note)
+	}
+}
+
+func TestProjectInstructionsNoticeSendsCurrentRulesWhenHistoryIsUnknown(t *testing.T) {
+	cfg := testRoleAgents()
+	st := &projectRulesFakeStore{fakeStore: newFakeStore(), rulesHash: map[domain.SessionID]string{}}
+	st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: t.TempDir(), Config: cfg}
+	m := New(Deps{Runtime: &fakeRuntime{}, Agents: singleAgent{agent: &recordingAgent{}}, Workspace: &fakeWorkspace{}, Store: st, Messenger: &fakeMessenger{}, Lifecycle: &fakeLCM{store: st.fakeStore}})
+	rec := domain.SessionRecord{ID: "mer-old", ProjectID: "mer", Kind: domain.KindWorker}
+
+	if note := m.ProjectInstructionsNotice(ctx, rec); note != "" {
+		t.Fatalf("empty rules with no record gave a notice: %q", note)
+	}
+	if got, ok := st.rulesHash[rec.ID]; !ok || got != projectRulesRevision("") {
+		t.Fatalf("empty rules with no record recorded %q, %v", got, ok)
+	}
+
+	delete(st.rulesHash, rec.ID)
+	project := st.projects["mer"]
+	project.Config.AgentRules = "Rule now."
+	st.projects["mer"] = project
+	note := m.ProjectInstructionsNotice(ctx, rec)
+	if !strings.HasPrefix(note, fmt.Sprintf(projectRulesCurrentNotice, projectRulesRevision("Rule now."))) || !strings.Contains(note, "Rule now.") || strings.Contains(note, "changed since") {
+		t.Fatalf("unknown history notice = %q", note)
+	}
+	if _, ok := st.rulesHash[rec.ID]; ok {
+		t.Fatal("an undelivered notice must not be recorded")
+	}
+	m.ProjectInstructionsDelivered(ctx, rec.ID, note)
+	if note := m.ProjectInstructionsNotice(ctx, rec); note != "" {
+		t.Fatalf("delivered current rules gave a second notice: %q", note)
 	}
 }
 

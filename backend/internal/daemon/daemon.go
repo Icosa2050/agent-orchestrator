@@ -1137,10 +1137,8 @@ func Run(buildVersion string, taskStatus controllers.TaskStatusFunc) (retErr err
 	})
 	reportCoordinator.SetWakeComposer(wakeOutcomes)
 	chatSvc.SetOrchestratorUserMessage(wakeOutcomes.UserMessage)
-	if notices, ok := wiredSessMgr.(interface {
-		ProjectInstructionsNotice(context.Context, domain.SessionRecord) (string, func())
-	}); ok {
-		chatSvc.SetProjectInstructionsNotice(notices.ProjectInstructionsNotice)
+	if rules, ok := wiredSessMgr.(chatsvc.ProjectInstructions); ok {
+		chatSvc.SetProjectInstructions(rules)
 	}
 	healthLoop.SetDigestDelivery(wakeOutcomes.DeliverDigest)
 	healthLoop.AddTickHook(wakeOutcomes)

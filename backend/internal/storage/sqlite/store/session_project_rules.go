@@ -6,13 +6,13 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
-// SessionProjectRulesHash returns the hash of the project instructions the
+// SessionProjectRulesHash returns the revision of the project instructions the
 // session was last given; ok is false when none was recorded.
 func (s *Store) SessionProjectRulesHash(ctx context.Context, id domain.SessionID) (string, bool, error) {
-	var hash string
-	err := s.readDB.QueryRowContext(ctx, `SELECT rules_hash FROM session_project_rules WHERE session_id = ?`, string(id)).Scan(&hash)
+	hash, err := s.qr.GetSessionProjectRulesHash(ctx, string(id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -25,13 +25,15 @@ func (s *Store) SessionProjectRulesHash(ctx context.Context, id domain.SessionID
 // RecordSessionProjectRulesHash stores hash as the project instructions the
 // session was last given. With onlyIfAbsent it keeps a hash already recorded.
 func (s *Store) RecordSessionProjectRulesHash(ctx context.Context, id domain.SessionID, hash string, onlyIfAbsent bool) error {
-	conflict := `DO UPDATE SET rules_hash = excluded.rules_hash`
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var err error
 	if onlyIfAbsent {
-		conflict = `DO NOTHING`
+		err = s.qw.InsertSessionProjectRulesHashIfAbsent(ctx, gen.InsertSessionProjectRulesHashIfAbsentParams{RulesHash: hash, SessionID: id})
+	} else {
+		err = s.qw.UpsertSessionProjectRulesHash(ctx, gen.UpsertSessionProjectRulesHashParams{RulesHash: hash, SessionID: id})
 	}
-	if _, err := s.writeDB.ExecContext(ctx, `INSERT INTO session_project_rules (session_id, rules_hash)
-		SELECT id, ? FROM sessions WHERE id = ?
-		ON CONFLICT(session_id) `+conflict, hash, string(id)); err != nil {
+	if err != nil {
 		return errors.Errorf("session project rules: %w", err)
 	}
 	return nil

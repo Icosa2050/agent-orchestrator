@@ -2030,7 +2030,7 @@ export function OriginMessage({ message, queued }: { message: ConversationMessag
 	const senderHref = senderSessionId && senderProjectId
 		? `ao://sessions/${encodeURIComponent(senderProjectId)}/${encodeURIComponent(senderSessionId)}`
 		: undefined;
-	const visibleText = senderSessionId ? stripSteerSenderPrefix(message.text, senderSessionId) : message.text;
+	const visibleText = senderSessionId ? stripSteerSenderPrefix(message.text, senderSessionId) : humanVisibleText(message.text);
 	const label = senderSessionId ? (
 		<>
 			Message from{" "}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -15,9 +17,12 @@ type projectRulesStore interface {
 }
 
 const (
-	projectRulesChangedNotice = "Orchestrator project instructions changed since this session started. Follow these current project instructions; they replace the project-specific rules in your system prompt:"
-	projectRulesRemovedNotice = "Orchestrator project instructions were removed since this session started. Ignore the project-specific rules in your system prompt."
+	projectRulesChangedNotice = "Orchestrator project instructions changed since this session started (revision %s). Follow these current project instructions; they replace the project-specific rules in your system prompt:"
+	projectRulesCurrentNotice = "Current Orchestrator project instructions (revision %s). Follow these; they replace any project-specific rules in your system prompt:"
+	projectRulesRemovedNotice = "Orchestrator project instructions were removed since this session started (revision %s). Ignore the project-specific rules in your system prompt."
 )
+
+var projectRulesRevisionPattern = regexp.MustCompile(`Orchestrator project instructions[^\n]*\(revision ([0-9a-f]{16})\)`)
 
 // sessionProjectRules returns the project instructions a session of kind gets;
 // ok is false for kinds that get none.
@@ -38,9 +43,9 @@ func sessionProjectRules(kind domain.SessionKind, project domain.ProjectRecord) 
 	return rules, true, nil
 }
 
-func projectRulesHash(rules string) string {
+func projectRulesRevision(rules string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(rules)))
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:])[:16]
 }
 
 // recordStartingProjectRules remembers the rules a session's system prompt was
@@ -51,58 +56,68 @@ func (m *Manager) recordStartingProjectRules(ctx context.Context, id domain.Sess
 	if !ok || id == "" {
 		return
 	}
-	if err := store.RecordSessionProjectRulesHash(ctx, id, projectRulesHash(rules), true); err != nil {
+	if err := store.RecordSessionProjectRulesHash(ctx, id, projectRulesRevision(rules), true); err != nil {
 		m.logger.Warn("record session project rules failed", "sessionID", id, "error", err)
 	}
 }
 
-// ProjectInstructionsNotice returns a note telling rec's agent that its
-// project instructions changed since it was last given them, and the current
-// text. accepted records the current rules once the note reached the agent.
-func (m *Manager) ProjectInstructionsNotice(ctx context.Context, rec domain.SessionRecord) (string, func()) {
-	noop := func() {}
+// ProjectInstructionsNotice returns a note with rec's current project
+// instructions when its agent has not been given them yet, or "" when it has.
+func (m *Manager) ProjectInstructionsNotice(ctx context.Context, rec domain.SessionRecord) string {
 	store, ok := m.store.(projectRulesStore)
 	if !ok || rec.ProjectID == "" {
-		return "", noop
+		return ""
 	}
 	project, err := m.loadProject(ctx, rec.ProjectID)
 	if err != nil {
 		m.logger.Warn("project instructions notice: load project failed", "sessionID", rec.ID, "error", err)
-		return "", noop
+		return ""
 	}
 	rules, applies, err := sessionProjectRules(rec.Kind, project)
 	if err != nil {
 		m.logger.Warn("project instructions notice: read rules failed", "sessionID", rec.ID, "error", err)
-		return "", noop
+		return ""
 	}
 	if !applies {
-		return "", noop
+		return ""
 	}
-	current := projectRulesHash(rules)
+	current := projectRulesRevision(rules)
 	told, recorded, err := store.SessionProjectRulesHash(ctx, rec.ID)
 	if err != nil {
 		m.logger.Warn("project instructions notice: read record failed", "sessionID", rec.ID, "error", err)
-		return "", noop
+		return ""
 	}
-	if told == current {
-		return "", noop
-	}
-	record := func() {
-		if err := store.RecordSessionProjectRulesHash(context.WithoutCancel(ctx), rec.ID, current, false); err != nil {
+	rules = strings.TrimSpace(rules)
+	switch {
+	case recorded && told == current:
+		return ""
+	case !recorded && rules == "":
+		if err := store.RecordSessionProjectRulesHash(ctx, rec.ID, current, true); err != nil {
 			m.logger.Warn("record session project rules failed", "sessionID", rec.ID, "error", err)
 		}
+		return ""
+	case !recorded:
+		return fmt.Sprintf(projectRulesCurrentNotice, current) + "\n\n" + rules
+	case rules == "":
+		return fmt.Sprintf(projectRulesRemovedNotice, current)
+	default:
+		return fmt.Sprintf(projectRulesChangedNotice, current) + "\n\n" + rules
 	}
-	if !recorded {
-		record()
-		return "", noop
-	}
-	return projectRulesNoticeText(rules), record
 }
 
-func projectRulesNoticeText(rules string) string {
-	rules = strings.TrimSpace(rules)
-	if rules == "" {
-		return projectRulesRemovedNotice
+// ProjectInstructionsDelivered records the newest project-instructions
+// revision in text, input the provider accepted for session id.
+func (m *Manager) ProjectInstructionsDelivered(ctx context.Context, id domain.SessionID, text string) {
+	store, ok := m.store.(projectRulesStore)
+	if !ok {
+		return
 	}
-	return projectRulesChangedNotice + "\n\n" + rules
+	matches := projectRulesRevisionPattern.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return
+	}
+	revision := matches[len(matches)-1][1]
+	if err := store.RecordSessionProjectRulesHash(ctx, id, revision, false); err != nil {
+		m.logger.Warn("record session project rules failed", "sessionID", id, "error", err)
+	}
 }
