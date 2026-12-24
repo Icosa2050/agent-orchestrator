@@ -2118,11 +2118,10 @@ func (c *Controller) retryTurnLocked(ctx context.Context, turnID string, autoRes
 	if err != nil {
 		return domain.ConversationTurn{}, err
 	}
-	replaysRenderedInput := prompt.ProviderInputText != "" && prompt.ProviderInputText != prompt.Text
-	if prompt.ProviderInputText != "" {
-		prompt.Text = prompt.ProviderInputText
-	}
-	if err := c.restoreOverflow(ctx, prompt.Text+"\n"+prompt.DeliveryContentJSON); err != nil {
+	// The transcript keeps the user's text; the provider gets the input it was sent.
+	providerText := cmp.Or(prompt.ProviderInputText, prompt.Text)
+	replaysRenderedInput := providerText != prompt.Text
+	if err := c.restoreOverflow(ctx, providerText+"\n"+prompt.DeliveryContentJSON); err != nil {
 		return domain.ConversationTurn{}, err
 	}
 
@@ -2168,7 +2167,7 @@ func (c *Controller) retryTurnLocked(ctx context.Context, turnID string, autoRes
 		c.projectInstructions.ProjectInstructionsHistoryChanged(context.WithoutCancel(ctx), c.sessionID)
 	}
 	turn, err := c.dispatch(ctx, newTurnID, ports.ChatUserMessage{
-		Text:            prompt.Text,
+		Text:            providerText,
 		Continuation:    prompt.Continuation,
 		Content:         content,
 		Origin:          prompt.Origin,

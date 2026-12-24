@@ -198,6 +198,19 @@ func TestRetryOfReplayedInputEndsWithTheCurrentRules(t *testing.T) {
 	if !strings.Contains(text, rulesNote+" rev-old") || strings.LastIndex(text, rulesNote) != strings.LastIndex(text, rulesNote+" rev-new") {
 		t.Fatalf("retried input = %q, want the replayed note followed by the current one", text)
 	}
+	snapshot := h.awaitSnapshot(t, func(s store.ConversationSnapshot) bool { return len(s.Turns) == 3 })
+	retryRows := 0
+	for _, msg := range snapshot.Messages {
+		if strings.Contains(msg.Text, rulesNote) {
+			t.Fatalf("stored message %q exposes the rules note", msg.Text)
+		}
+		if msg.Role == domain.MessageRoleUser && msg.Text == "first" {
+			retryRows++
+		}
+	}
+	if retryRows != 2 {
+		t.Fatalf("user rows with the original text = %d, want the failed one and its retry", retryRows)
+	}
 	if delivered, changes := rules.state(); changes != 1 || delivered[len(delivered)-1] != "rev-new" {
 		t.Fatalf("history changes = %d, delivered = %v", changes, delivered)
 	}
