@@ -8060,17 +8060,15 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 		Project:    promptProjectContext(projectID, project),
 	}
 
+	rules, hasRules, err := sessionProjectRules(kind, project)
+	if err != nil {
+		return "", err
+	}
+	if hasRules && projectID != "" {
+		m.recordStartingProjectRules(ctx, sessionID, rules)
+	}
 	switch kind {
 	case domain.KindOrchestrator:
-		rules, err := buildProjectRules(projectRulesConfig{
-			ProjectPath:    project.Path,
-			Rules:          project.Config.OrchestratorRules,
-			RulesFile:      project.Config.OrchestratorRulesFile,
-			RulesFileField: "orchestratorRulesFile",
-		})
-		if err != nil {
-			return "", err
-		}
 		cfg.OrchestratorRules = rules
 		if err := m.orchestratorV2Prompt(ctx, &cfg, project, sessionID); err != nil {
 			return "", err
@@ -8093,15 +8091,6 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 		cfg.ParentSessionID = string(parentID)
 		cfg.HasParent = hasParent
 		cfg.Automation = isAutomation
-		rules, err := buildProjectRules(projectRulesConfig{
-			ProjectPath:    project.Path,
-			Rules:          project.Config.AgentRules,
-			RulesFile:      project.Config.AgentRulesFile,
-			RulesFileField: "agentRulesFile",
-		})
-		if err != nil {
-			return "", err
-		}
 		cfg.ProjectRules = rules
 	default:
 		return "", nil

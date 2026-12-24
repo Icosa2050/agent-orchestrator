@@ -7610,6 +7610,67 @@ func TestSpawnWorker_ProjectRulesInSystemPrompt(t *testing.T) {
 	}
 }
 
+type projectRulesFakeStore struct {
+	*fakeStore
+	rulesHash map[domain.SessionID]string
+}
+
+func (s *projectRulesFakeStore) SessionProjectRulesHash(_ context.Context, id domain.SessionID) (string, bool, error) {
+	hash, ok := s.rulesHash[id]
+	return hash, ok, nil
+}
+
+func (s *projectRulesFakeStore) RecordSessionProjectRulesHash(_ context.Context, id domain.SessionID, hash string, onlyIfAbsent bool) error {
+	if _, ok := s.rulesHash[id]; ok && onlyIfAbsent {
+		return nil
+	}
+	s.rulesHash[id] = hash
+	return nil
+}
+
+func TestProjectInstructionsNoticeTellsExistingSessionOfRuleEdits(t *testing.T) {
+	cfg := testRoleAgents()
+	cfg.AgentRules = "Rule one."
+	st := &projectRulesFakeStore{fakeStore: newFakeStore(), rulesHash: map[domain.SessionID]string{}}
+	st.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: t.TempDir(), Config: cfg}
+	lookPath := func(string) (string, error) { return "/bin/true", nil }
+	m := New(Deps{Runtime: &fakeRuntime{}, Agents: singleAgent{agent: &recordingAgent{}}, Workspace: &fakeWorkspace{}, Store: st, Messenger: &fakeMessenger{}, Lifecycle: &fakeLCM{store: st.fakeStore}, LookPath: lookPath})
+	rec, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setRules := func(rules string) {
+		project := st.projects["mer"]
+		project.Config.AgentRules = rules
+		st.projects["mer"] = project
+	}
+
+	if _, ok := st.rulesHash[rec.ID]; !ok {
+		t.Fatal("spawn did not record the session's starting project rules")
+	}
+	if note, _ := m.ProjectInstructionsNotice(ctx, rec); note != "" {
+		t.Fatalf("unchanged rules gave a notice: %q", note)
+	}
+
+	setRules("Rule two.")
+	note, accepted := m.ProjectInstructionsNotice(ctx, rec)
+	if !strings.HasPrefix(note, projectRulesChangedNotice) || !strings.Contains(note, "Rule two.") || strings.Contains(note, "Rule one.") {
+		t.Fatalf("changed rules notice = %q", note)
+	}
+	if again, _ := m.ProjectInstructionsNotice(ctx, rec); again != note {
+		t.Fatalf("a notice that never reached the agent must repeat, got %q", again)
+	}
+	accepted()
+	if note, _ := m.ProjectInstructionsNotice(ctx, rec); note != "" {
+		t.Fatalf("told rules gave a second notice: %q", note)
+	}
+
+	setRules("")
+	if note, _ := m.ProjectInstructionsNotice(ctx, rec); note != projectRulesRemovedNotice {
+		t.Fatalf("removed rules notice = %q", note)
+	}
+}
+
 func TestSpawnWorker_IssueContextStaysInTaskPrompt(t *testing.T) {
 	st := newFakeStore()
 	st.projects["mer"] = domain.ProjectRecord{ID: "mer", Config: testRoleAgents()}

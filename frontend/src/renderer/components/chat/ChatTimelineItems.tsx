@@ -5191,7 +5191,7 @@ export function stripSteerSenderPrefix(text: string, senderSessionId: string): s
 	const short = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(senderSessionId) ? senderSessionId.replaceAll("-", "").slice(0, 8) : undefined;
 	const ids = short ? `(?:${escape(senderSessionId)}|${escape(short)})` : escape(senderSessionId);
 	const prefix = new RegExp(`^\\[from (?:worker\\s+)?${ids}(?:\\s+"[^"]*")?\\]\\s*`);
-	return text.replace(prefix, "");
+	return humanVisibleText(text).replace(prefix, "");
 }
 
 /* -------------------------------------------------------------------------- */

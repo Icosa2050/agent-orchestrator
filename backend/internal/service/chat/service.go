@@ -88,6 +88,7 @@ type Service struct {
 	stopProviderHost func(context.Context, domain.SessionID) error
 	reports          *reportsvc.Coordinator
 	userMessage      OrchestratorUserMessage
+	rulesNotice      ProjectInstructionsNotice
 	renders          RenderFiles
 	media            MediaFiles
 	dataDir          string
@@ -283,6 +284,23 @@ func (s *Service) heardUser(ctx context.Context, record domain.SessionRecord, ms
 		return "", func(bool) {}
 	}
 	return s.userMessage(ctx, record)
+}
+
+// ProjectInstructionsNotice returns a note for a session whose project instructions changed since it was last
+// given them. The note travels hidden with the next message; accepted records that the session now has them.
+type ProjectInstructionsNotice func(ctx context.Context, record domain.SessionRecord) (note string, accepted func())
+
+// SetProjectInstructionsNotice installs the hook that tells sessions about project instruction changes.
+func (s *Service) SetProjectInstructionsNotice(notice ProjectInstructionsNotice) {
+	s.rulesNotice = notice
+}
+
+func (s *Service) projectInstructionsNotice(ctx context.Context, record domain.SessionRecord, msg ports.ChatUserMessage) (string, func()) {
+	systemAutomation := msg.Origin == domain.MessageOriginAutomation && msg.SenderSessionID == ""
+	if s.rulesNotice == nil || msg.SpawnOpeningPrompt || msg.Parked || systemAutomation {
+		return "", func() {}
+	}
+	return s.rulesNotice(ctx, record)
 }
 
 // SetReportCoordinator installs the report piggyback hook after daemon wiring
@@ -1964,6 +1982,8 @@ func (s *Service) Send(
 		msg.Text = reports.AppendToUserMessage(msg.Text)
 	}
 	msg.Text = reportsvc.AppendNoteToUserMessage(msg.Text, orchestratorNote)
+	rulesNote, rulesTold := s.projectInstructionsNotice(ctx, record, msg)
+	msg.Text = reportsvc.AppendNoteToUserMessage(msg.Text, rulesNote)
 	var turn domain.ConversationTurn
 	if record.ProvisionState.IsProvisioning() || record.HibernatedAt != nil || behindAccountMove {
 		// Keep messages on the durable queue until provisioning finishes so a
@@ -2010,6 +2030,9 @@ func (s *Service) Send(
 		return turn, err
 	}
 	heard(turn.ID != "")
+	if turn.ID != "" {
+		rulesTold()
+	}
 	if s.reports != nil {
 		if turn.ID == "" {
 			// A retried client message did not record the newly claimed reports.
@@ -4029,6 +4052,21 @@ func (s *Service) relayChatTurn(
 		Origin:            domain.MessageOriginAutomation, AuthoredByUser: options.AuthoredByUser,
 		Parked: ports.ParkedFromContext(ctx),
 	})
+	initial, err := s.requireChatSession(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if msg.ClientPayloadHash, err = clientPayloadHash(msg); err != nil {
+		return "", err
+	}
+	rulesNote, rulesTold := s.projectInstructionsNotice(ctx, initial, msg)
+	msg.Text = reportsvc.AppendNoteToUserMessage(msg.Text, rulesNote)
+	accepted := false
+	defer func() {
+		if accepted {
+			rulesTold()
+		}
+	}()
 	// A relay never wakes a sleeping session inline: it queues and wakes in the
 	// background, as a user's send does. Waking here would hold the caller
 	// through the provider start, and a caller holding the session's input
@@ -4068,6 +4106,7 @@ func (s *Service) relayChatTurn(
 				if !msg.Parked {
 					s.startBackgroundWake(id)
 				}
+				accepted = true
 				return turn.ID, nil
 			}
 			if !errors.Is(err, ErrNotProvisioning) {
@@ -4092,6 +4131,7 @@ func (s *Service) relayChatTurn(
 		if turn.ID == "" {
 			return s.retriedTurnID(ctx, id, msg), nil
 		}
+		accepted = true
 		return turn.ID, nil
 	}
 }

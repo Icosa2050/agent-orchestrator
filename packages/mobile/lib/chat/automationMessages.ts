@@ -73,7 +73,7 @@ export function humanVisibleText(text: string): string {
 
 export function stripSenderPrefix(text: string, senderSessionId: string): string {
 	const escaped = senderSessionId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return text.replace(new RegExp(`^\\[from (?:worker\\s+)?${escaped}(?:\\s+"[^"]*")?\\]\\s*`), "");
+	return humanVisibleText(text).replace(new RegExp(`^\\[from (?:worker\\s+)?${escaped}(?:\\s+"[^"]*")?\\]\\s*`), "");
 }
 
 /** Items never change in place, so each is parsed once however often the timeline renders. */
