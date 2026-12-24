@@ -57,19 +57,15 @@ func (m *Manager) currentProjectRules(ctx context.Context, kind domain.SessionKi
 	return sessionProjectRules(kind, project)
 }
 
-// recordStartingProjectRules remembers the rules a newly created session's
-// system prompt is built with. Resumes never record: a resumed agent may keep
-// an older system prompt.
-func (m *Manager) recordStartingProjectRules(ctx context.Context, kind domain.SessionKind, projectID domain.ProjectID, id domain.SessionID) {
+// recordStartingProjectRules remembers revision, the project instructions a
+// newly created session's system prompt was built with. Resumes never record:
+// a resumed agent may keep an older system prompt.
+func (m *Manager) recordStartingProjectRules(ctx context.Context, id domain.SessionID, revision string) {
 	store, ok := m.store.(projectRulesStore)
-	if !ok || id == "" {
+	if !ok || id == "" || revision == "" {
 		return
 	}
-	rules, applies, err := m.currentProjectRules(ctx, kind, projectID)
-	if err != nil || !applies {
-		return
-	}
-	if err := store.RecordSessionProjectRulesHash(ctx, id, projectRulesRevision(rules), true); err != nil {
+	if err := store.RecordSessionProjectRulesHash(ctx, id, revision, true); err != nil {
 		m.logger.Warn("record session project rules failed", "sessionID", id, "error", err)
 	}
 }

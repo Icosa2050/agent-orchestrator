@@ -520,13 +520,11 @@ func (m *Manager) retryFailedChatSpawn(ctx context.Context, rec domain.SessionRe
 	// A retry decides attribution again, before its prompt is written, and
 	// carries the decision to its workspace setup.
 	attribution := spawnAttribution{coAuthor: m.recordSpawnAttributionFor(ctx, project, rec.ID), decided: true}
-	systemPrompt, err := m.buildSystemPrompt(ctx, rec.Kind, rec.ProjectID, rec.ID, rec.RequestedOutput, true)
+	systemPrompt, rulesRevision, err := m.buildSystemPromptRevision(ctx, rec.Kind, rec.ProjectID, rec.ID, rec.RequestedOutput, true)
 	if err != nil {
 		return RestoreResult{}, false, err
 	}
-	if rules, applies, rulesErr := m.currentProjectRules(ctx, rec.Kind, rec.ProjectID); rulesErr == nil && applies {
-		m.ProjectInstructionsDelivered(ctx, rec.ID, projectRulesRevision(rules))
-	}
+	m.ProjectInstructionsDelivered(ctx, rec.ID, rulesRevision)
 	// The retry reuses the original session id, so this rewrites the same
 	// prompt file the SessionStart hook reads; without it a retried chat
 	// session would start with hooks but no standing instructions.

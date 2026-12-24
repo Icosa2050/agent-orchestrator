@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -7707,6 +7708,43 @@ func TestProjectInstructionsNoticeSendsCurrentRulesWhenHistoryIsUnknown(t *testi
 	}
 	if _, ok := st.rulesHash["mer-old"]; ok {
 		t.Fatal("an undelivered notice must not be recorded")
+	}
+}
+
+// changingRulesStore returns new agent rules on every project read, as if the
+// rules file were saved while a spawn assembles its prompt.
+type changingRulesStore struct {
+	*projectRulesFakeStore
+	mu    sync.Mutex
+	reads int
+}
+
+func (s *changingRulesStore) GetProject(ctx context.Context, id string) (domain.ProjectRecord, bool, error) {
+	project, ok, err := s.projectRulesFakeStore.GetProject(ctx, id)
+	s.mu.Lock()
+	s.reads++
+	project.Config.AgentRules = fmt.Sprintf("Rule %d.", s.reads)
+	s.mu.Unlock()
+	return project, ok, err
+}
+
+func TestSpawnRecordsTheRulesItsPromptWasBuiltWith(t *testing.T) {
+	base := &projectRulesFakeStore{fakeStore: newFakeStore(), rulesHash: map[domain.SessionID]string{}}
+	base.projects["mer"] = domain.ProjectRecord{ID: "mer", Path: t.TempDir(), Config: testRoleAgents()}
+	st := &changingRulesStore{projectRulesFakeStore: base}
+	agent := &recordingAgent{}
+	lookPath := func(string) (string, error) { return "/bin/true", nil }
+	m := New(Deps{Runtime: &fakeRuntime{}, Agents: singleAgent{agent: agent}, Workspace: &fakeWorkspace{}, Store: st, Messenger: &fakeMessenger{}, Lifecycle: &fakeLCM{store: base.fakeStore}, LookPath: lookPath})
+	rec, _, _, err := m.Spawn(ctx, ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	launched := regexp.MustCompile(`Rule \d+\.`).FindString(agent.lastLaunch.SystemPrompt)
+	if launched == "" {
+		t.Fatalf("system prompt has no rules:\n%s", agent.lastLaunch.SystemPrompt)
+	}
+	if got := base.rulesHash[rec.ID]; got != projectRulesRevision(launched) {
+		t.Fatalf("recorded revision is not the launched rules %q", launched)
 	}
 }
 

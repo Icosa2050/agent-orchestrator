@@ -8027,11 +8027,11 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	}
 	// Decide attribution once, before the first prompt asks for the footer.
 	attr = m.recordSpawnAttribution(ctx, cfg.ProjectID, sessionID)
-	systemPrompt, err = m.buildSystemPrompt(ctx, cfg.Kind, cfg.ProjectID, sessionID, cfg.RequestedOutput, domain.NormalizeSessionMode(cfg.RequestedMode) == domain.SessionModeChat)
+	systemPrompt, rulesRevision, err := m.buildSystemPromptRevision(ctx, cfg.Kind, cfg.ProjectID, sessionID, cfg.RequestedOutput, domain.NormalizeSessionMode(cfg.RequestedMode) == domain.SessionModeChat)
 	if err != nil {
 		return "", "", spawnAttribution{}, err
 	}
-	m.recordStartingProjectRules(ctx, cfg.Kind, cfg.ProjectID, sessionID)
+	m.recordStartingProjectRules(ctx, sessionID, rulesRevision)
 	return prompt, systemPrompt, attr, nil
 }
 
@@ -8043,16 +8043,24 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 // agent runs as a chat session, the only mode with the html tools and ao render.
 // requestedOutput is the deliverable requested at spawn.
 func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind, projectID domain.ProjectID, sessionID domain.SessionID, requestedOutput domain.RequestedOutput, chat bool) (string, error) {
+	prompt, _, err := m.buildSystemPromptRevision(ctx, kind, projectID, sessionID, requestedOutput, chat)
+	return prompt, err
+}
+
+// buildSystemPromptRevision is buildSystemPrompt plus the revision of the project
+// instructions it rendered, or "" when the session kind gets none.
+func (m *Manager) buildSystemPromptRevision(ctx context.Context, kind domain.SessionKind, projectID domain.ProjectID, sessionID domain.SessionID, requestedOutput domain.RequestedOutput, chat bool) (string, string, error) {
 	project, err := m.loadProject(ctx, projectID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if kind == domain.KindSubagent {
 		rec, err := m.getRecord(ctx, sessionID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		return m.subagentSystemPrompt(ctx, project, projectID, sessionID, !rec.BorrowsWorkspace())
+		prompt, err := m.subagentSystemPrompt(ctx, project, projectID, sessionID, !rec.BorrowsWorkspace())
+		return prompt, "", err
 	}
 	cfg := systemPromptConfig{
 		Role:       promptRoleForKind(kind),
@@ -8063,19 +8071,19 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 
 	rules, _, err := sessionProjectRules(kind, project)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	switch kind {
 	case domain.KindOrchestrator:
 		cfg.OrchestratorRules = rules
 		if err := m.orchestratorV2Prompt(ctx, &cfg, project, sessionID); err != nil {
-			return "", err
+			return "", "", err
 		}
 	case domain.KindWorker:
 		if projectID != "" {
 			orchestratorID, ok, err := m.activeOrchestratorSessionID(ctx, projectID)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 			if ok {
 				cfg.OrchestratorSessionID = string(orchestratorID)
@@ -8084,20 +8092,20 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 		}
 		parentID, hasParent, isAutomation, err := m.workerReportingContext(ctx, sessionID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		cfg.ParentSessionID = string(parentID)
 		cfg.HasParent = hasParent
 		cfg.Automation = isAutomation
 		cfg.ProjectRules = rules
 	default:
-		return "", nil
+		return "", "", nil
 	}
 
 	if projectID != "" {
 		workspacePrompt, err := m.workspaceProjectPrompt(ctx, kind, projectID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if workspacePrompt != "" {
 			cfg.AdditionalSections = append(cfg.AdditionalSections, workspacePrompt)
@@ -8143,7 +8151,7 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 		cfg.AdditionalSections = append(cfg.AdditionalSections, routineWorkerPrompt)
 	}
 	cfg.TimeZone = userTimeZone(ctx, m.dataDir)
-	return buildSystemPromptText(cfg), nil
+	return buildSystemPromptText(cfg), projectRulesRevision(rules), nil
 }
 
 // SetDevicesOffered supplies whether new sessions are told about `ao device`.
