@@ -524,6 +524,9 @@ func (m *Manager) retryFailedChatSpawn(ctx context.Context, rec domain.SessionRe
 	if err != nil {
 		return RestoreResult{}, false, err
 	}
+	if rules, applies, rulesErr := m.currentProjectRules(ctx, rec.Kind, rec.ProjectID); rulesErr == nil && applies {
+		m.ProjectInstructionsDelivered(ctx, rec.ID, projectRulesRevision(rules))
+	}
 	// The retry reuses the original session id, so this rewrites the same
 	// prompt file the SessionStart hook reads; without it a retried chat
 	// session would start with hooks but no standing instructions.

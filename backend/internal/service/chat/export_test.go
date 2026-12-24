@@ -61,3 +61,5 @@ var (
 func (s *Service) HeldQueueMayStay(ctx context.Context, conversationID string) (bool, error) {
 	return s.heldQueueMayStay(ctx, conversationID)
 }
+
+func (c *Controller) SetProjectInstructions(rules ProjectInstructions) { c.projectInstructions = rules }

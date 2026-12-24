@@ -1152,3 +1152,5 @@ func (r workerTurnRecorder) TurnEnded(rec domain.SessionRecord, at time.Time) {
 		r.logger.Warn("record worker turn end", "sessionID", rec.ID, "error", err)
 	}
 }
+
+var _ chatsvc.ProjectInstructions = (*sessionmanager.Manager)(nil)

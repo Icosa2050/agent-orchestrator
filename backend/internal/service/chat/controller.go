@@ -277,8 +277,8 @@ type Controller struct {
 	prCreated          func(domain.SessionID, []string)
 	// turnsDispatched is Options.TurnsDispatched; set after construction.
 	turnsDispatched func(domain.SessionID, []string)
-	// providerInputAccepted sees the text of each input the provider accepted; set after construction.
-	providerInputAccepted  func(context.Context, domain.SessionID, string)
+	// projectInstructions is the Service's notice for project instruction changes; set after construction.
+	projectInstructions    ProjectInstructions
 	telemetry              *chatTelemetry
 	onCodexCapacityChanged func(domain.SessionID, string, ports.CodexCapacityObservation)
 	// queuedSwitch asks for the switch the message at the head of the queue waits
@@ -2359,6 +2359,7 @@ func (c *Controller) dispatch(
 	// setting that only applied when the user pressed send would silently stop
 	// applying exactly when they were not watching.
 	msg.Settings = c.turnSettings()
+	msg, rulesRevision := c.withProjectInstructions(ctx, msg)
 	msg = excerptDeliveryMessage(c.withSharedSkillInstructions(ctx, msg))
 	deferred, hasDeferredStart := c.conv.(ports.ChatDeferredTurnStarter)
 	if err := c.store.RecordProviderInput(ctx, turnID, msg.Text); err != nil {
@@ -2474,7 +2475,7 @@ func (c *Controller) dispatch(
 	if !hasDeferredStart {
 		providerAccepted = true
 		c.reportDispatched(clientIDs...)
-		c.reportProviderInput(ctx, msg.Text)
+		c.projectInstructionsDelivered(ctx, rulesRevision)
 		if err := c.store.MarkQueuedBatchStarted(context.WithoutCancel(ctx), c.conversation.ID, followers, c.now()); err != nil {
 			c.log.Error("failed to record queued batch acceptance", "error", err)
 		}
@@ -2527,7 +2528,7 @@ func (c *Controller) dispatch(
 		}
 		// ACP reports no separate acceptance, so its pickup ends at this start.
 		c.reportDispatched(clientIDs...)
-		c.reportProviderInput(ctx, msg.Text)
+		c.projectInstructionsDelivered(ctx, rulesRevision)
 	}
 	if len(followers) > 0 {
 		if err := c.store.CompleteQueuedBatch(context.WithoutCancel(ctx), c.conversation.ID, followers, ref.ProviderTurnID, "", c.now()); err != nil {
@@ -2982,9 +2983,23 @@ func (c *Controller) reportDispatched(clientMessageIDs ...string) {
 	}
 }
 
-func (c *Controller) reportProviderInput(ctx context.Context, text string) {
-	if c.providerInputAccepted != nil {
-		c.providerInputAccepted(context.WithoutCancel(ctx), c.sessionID, text)
+// withProjectInstructions adds the session's pending project instructions to a
+// new provider turn as AO-owned context, leaving the stored message unchanged.
+func (c *Controller) withProjectInstructions(ctx context.Context, msg ports.ChatUserMessage) (ports.ChatUserMessage, string) {
+	if c.projectInstructions == nil || c.reviewID != "" {
+		return msg, ""
+	}
+	note, revision := c.projectInstructions.ProjectInstructionsNotice(ctx, c.sessionID)
+	if note == "" {
+		return msg, ""
+	}
+	msg.Content = append(append([]ports.ChatContent(nil), msg.Content...), ports.ChatContent{Type: "text", Text: note, Internal: true})
+	return msg, revision
+}
+
+func (c *Controller) projectInstructionsDelivered(ctx context.Context, revision string) {
+	if c.projectInstructions != nil && revision != "" {
+		c.projectInstructions.ProjectInstructionsDelivered(context.WithoutCancel(ctx), c.sessionID, revision)
 	}
 }
 

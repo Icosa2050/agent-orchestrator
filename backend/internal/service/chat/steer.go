@@ -10,7 +10,6 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
-	reportsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/report"
 )
 
 // Steering: guidance delivered into a turn that is already running.
@@ -220,14 +219,12 @@ func (s *Service) SteerOrSend(
 		msg.Origin = domain.MessageOriginAutomation
 	}
 	heard := func(bool) {}
-	rulesNote := ""
 	if !recoverOnly {
 		record, err := s.requireChatSession(ctx, id)
 		if err != nil {
 			return SteerOrSendResult{}, err
 		}
 		_, heard = s.heardUser(ctx, record, msg)
-		rulesNote = s.projectInstructionsNotice(ctx, record, msg)
 		if _, writerErr := s.checkOtherWriter(ctx, record); writerErr != nil {
 			conversation, err := s.store.ConversationForSession(ctx, id)
 			if err != nil {
@@ -244,7 +241,7 @@ func (s *Service) SteerOrSend(
 		return SteerOrSendResult{}, err
 	}
 	defer release()
-	result, err := controller.SteerOrSend(ctx, msg, recoverOnly, rulesNote)
+	result, err := controller.SteerOrSend(ctx, msg, recoverOnly)
 	if err == nil {
 		heard(false)
 	}
@@ -584,7 +581,6 @@ func (c *Controller) steerLocked(ctx context.Context, msg ports.ChatUserMessage)
 		c.log.Error("failed to record steered batch acceptance", "error", err)
 	}
 	c.reportDispatched(append(queuedClientIDs(batch), msg.ClientMessageID)...)
-	c.reportProviderInput(ctx, providerMessage.Text)
 	providerInput := steerProviderInput{
 		Text: providerMessage.Text, Content: providerMessage.Content,
 		SourceTurnIDs: queuedBatchIDs(batch),
@@ -654,7 +650,6 @@ func (c *Controller) SteerOrSend(
 	ctx context.Context,
 	msg ports.ChatUserMessage,
 	recoverOnly bool,
-	fallbackNote string,
 ) (SteerOrSendResult, error) {
 	c.sendMu.Lock()
 	defer c.sendMu.Unlock()
@@ -662,31 +657,12 @@ func (c *Controller) SteerOrSend(
 	if result, done, err := steerOrSendReceipt(ctx, c.store, c.conversation.ID, msg, recoverOnly); done {
 		return result, err
 	}
-	asNewTurn := func() (ports.ChatUserMessage, error) {
-		if fallbackNote == "" {
-			return msg, nil
-		}
-		turnMsg := msg
-		if turnMsg.ClientPayloadHash == "" {
-			hash, err := clientPayloadHash(turnMsg)
-			if err != nil {
-				return ports.ChatUserMessage{}, err
-			}
-			turnMsg.ClientPayloadHash = hash
-		}
-		turnMsg.Text = reportsvc.AppendNoteToUserMessage(turnMsg.Text, fallbackNote)
-		return turnMsg, nil
-	}
 
 	if !domain.UserSentMessage(normalizeOrigin(msg.Origin), msg.SenderSessionID, msg.AuthoredByUser) {
 		if held, err := c.queueHeld(ctx); err != nil {
 			return SteerOrSendResult{}, err
 		} else if held {
-			turnMsg, err := asNewTurn()
-			if err != nil {
-				return SteerOrSendResult{}, err
-			}
-			turn, err := c.sendLocked(ctx, turnMsg, true, nil, nil, nil)
+			turn, err := c.sendLocked(ctx, msg, true, nil, nil, nil)
 			return SteerOrSendResult{Turn: turn}, err
 		}
 	}
@@ -705,10 +681,6 @@ func (c *Controller) SteerOrSend(
 	// unsettled, refuses this send before the queue is claimed: the queued
 	// messages never reached it, so they stay queued to go once it can.
 	if err := c.sendBlocked(ctx); err != nil {
-		return SteerOrSendResult{}, err
-	}
-	msg, err := asNewTurn()
-	if err != nil {
 		return SteerOrSendResult{}, err
 	}
 	batch, batchErr := c.claimSteerBatch(ctx)

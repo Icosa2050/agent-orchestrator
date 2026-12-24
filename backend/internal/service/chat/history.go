@@ -460,7 +460,7 @@ func (s *Service) EditMessage(
 	replacement.artifactDir, replacement.dataDir = source.artifactDir, source.dataDir
 	replacement.workspaceDir = source.workspaceDir
 	replacement.turnsDispatched = source.turnsDispatched
-	replacement.providerInputAccepted = source.providerInputAccepted
+	replacement.projectInstructions = source.projectInstructions
 	replacement.telemetry = source.telemetry
 	replacement.onUsageLimitResetMissing = source.onUsageLimitResetMissing
 	replacement.onTurnFinished = source.onTurnFinished
@@ -672,6 +672,7 @@ func (s *Service) sendEditedMessage(
 	msg ports.ChatUserMessage,
 	restoreConclusiveFailure bool,
 ) (EditMessageResult, error) {
+	s.projectInstructionsHistoryChanged(ctx, controller.sessionID)
 	turn, sendErr := controller.Send(ctx, msg)
 	result := EditMessageResult{
 		SourceBranchID: sourceBranchID,
@@ -907,6 +908,7 @@ func (s *Service) activateBranchLocked(ctx context.Context, id domain.SessionID,
 	if _, err := s.requireChatSession(ctx, id); err != nil {
 		return "", err
 	}
+	s.projectInstructionsHistoryChanged(ctx, id)
 	source, err := s.Controller(id)
 	if err != nil {
 		return "", err
@@ -993,7 +995,7 @@ func (s *Service) activateBranchLocked(ctx context.Context, id domain.SessionID,
 	replacement.artifactDir, replacement.dataDir = source.artifactDir, source.dataDir
 	replacement.workspaceDir = source.workspaceDir
 	replacement.turnsDispatched = source.turnsDispatched
-	replacement.providerInputAccepted = source.providerInputAccepted
+	replacement.projectInstructions = source.projectInstructions
 	replacement.telemetry = source.telemetry
 	replacement.onUsageLimitResetMissing = source.onUsageLimitResetMissing
 	replacement.onTurnFinished = source.onTurnFinished
@@ -1124,7 +1126,7 @@ func (s *Service) restoreClosedSourceController(
 	replacement.artifactDir, replacement.dataDir = source.artifactDir, source.dataDir
 	replacement.workspaceDir = source.workspaceDir
 	replacement.turnsDispatched = source.turnsDispatched
-	replacement.providerInputAccepted = source.providerInputAccepted
+	replacement.projectInstructions = source.projectInstructions
 	replacement.telemetry = source.telemetry
 	replacement.onUsageLimitResetMissing = source.onUsageLimitResetMissing
 	replacement.onTurnFinished = source.onTurnFinished
@@ -1197,7 +1199,6 @@ func (s *Service) installStartedBranchController(
 	if owner.Kind == domain.ConversationOwnerSession {
 		s.watchBackgroundTasks(replacement)
 		s.publishBackgroundTasksChanged(id)
-		s.projectInstructionsHistoryChanged(ctx, id)
 	}
 
 	go func() {

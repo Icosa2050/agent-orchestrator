@@ -8031,6 +8031,7 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	if err != nil {
 		return "", "", spawnAttribution{}, err
 	}
+	m.recordStartingProjectRules(ctx, cfg.Kind, cfg.ProjectID, sessionID)
 	return prompt, systemPrompt, attr, nil
 }
 
@@ -8060,12 +8061,9 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 		Project:    promptProjectContext(projectID, project),
 	}
 
-	rules, hasRules, err := sessionProjectRules(kind, project)
+	rules, _, err := sessionProjectRules(kind, project)
 	if err != nil {
 		return "", err
-	}
-	if hasRules && projectID != "" {
-		m.recordStartingProjectRules(ctx, sessionID, rules)
 	}
 	switch kind {
 	case domain.KindOrchestrator:

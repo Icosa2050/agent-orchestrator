@@ -2030,7 +2030,7 @@ export function OriginMessage({ message, queued }: { message: ConversationMessag
 	const senderHref = senderSessionId && senderProjectId
 		? `ao://sessions/${encodeURIComponent(senderProjectId)}/${encodeURIComponent(senderSessionId)}`
 		: undefined;
-	const visibleText = senderSessionId ? stripSteerSenderPrefix(message.text, senderSessionId) : humanVisibleText(message.text);
+	const visibleText = senderSessionId ? stripSteerSenderPrefix(message.text, senderSessionId) : message.text;
 	const label = senderSessionId ? (
 		<>
 			Message from{" "}
@@ -5191,7 +5191,7 @@ export function stripSteerSenderPrefix(text: string, senderSessionId: string): s
 	const short = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(senderSessionId) ? senderSessionId.replaceAll("-", "").slice(0, 8) : undefined;
 	const ids = short ? `(?:${escape(senderSessionId)}|${escape(short)})` : escape(senderSessionId);
 	const prefix = new RegExp(`^\\[from (?:worker\\s+)?${ids}(?:\\s+"[^"]*")?\\]\\s*`);
-	return humanVisibleText(text).replace(prefix, "");
+	return text.replace(prefix, "");
 }
 
 /* -------------------------------------------------------------------------- */
