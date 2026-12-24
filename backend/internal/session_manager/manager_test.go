@@ -7666,6 +7666,12 @@ func TestProjectInstructionsNoticeTellsExistingSessionOfRuleEdits(t *testing.T) 
 		t.Fatalf("delivered rules gave a second notice: %q", note)
 	}
 
+	m.ProjectInstructionsHistoryChanged(ctx, rec.ID)
+	if note := m.ProjectInstructionsNotice(ctx, rec); !strings.HasPrefix(note, fmt.Sprintf(projectRulesCurrentNotice, projectRulesRevision("Rule two."))) {
+		t.Fatalf("after a history change the current rules must be sent again, got %q", note)
+	}
+	m.ProjectInstructionsDelivered(ctx, rec.ID, m.ProjectInstructionsNotice(ctx, rec))
+
 	setRules("")
 	if note := m.ProjectInstructionsNotice(ctx, rec); note != fmt.Sprintf(projectRulesRemovedNotice, projectRulesRevision("")) {
 		t.Fatalf("removed rules notice = %q", note)

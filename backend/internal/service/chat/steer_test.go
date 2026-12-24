@@ -1299,9 +1299,16 @@ func TestCodexSteerBatchFoldsQueuedAndSteeredOrchestratorText(t *testing.T) {
 }
 
 type fakeProjectInstructions struct {
-	mu        sync.Mutex
-	note      string
-	delivered []string
+	mu             sync.Mutex
+	note           string
+	delivered      []string
+	historyChanged int
+}
+
+func (f *fakeProjectInstructions) ProjectInstructionsHistoryChanged(context.Context, domain.SessionID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.historyChanged++
 }
 
 func (f *fakeProjectInstructions) ProjectInstructionsNotice(context.Context, domain.SessionRecord) string {
@@ -1410,5 +1417,35 @@ func TestCancelledQueuedProjectInstructionsNoticeIsNeverDelivered(t *testing.T) 
 	}
 	if rules.deliveredNote() {
 		t.Fatalf("delivered = %v, want a cancelled notice never acknowledged", rules.delivered)
+	}
+}
+
+func TestEditAndBranchSwitchForgetDeliveredProjectInstructions(t *testing.T) {
+	h, _, driver := newEditHarness(t, true)
+	ctx := context.Background()
+	rules := &fakeProjectInstructions{}
+	h.svc.SetProjectInstructions(rules)
+	first := completeTurn(t, h, "ORIGINAL_TASK", "provider-turn-1")
+	h.awaitSnapshot(t, func(s store.ConversationSnapshot) bool { return len(s.Messages) == 2 })
+
+	edited, err := h.svc.EditMessage(ctx, testSession, first, ports.ChatUserMessage{Text: "EDITED_TASK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules.mu.Lock()
+	afterEdit := rules.historyChanged
+	rules.mu.Unlock()
+	if afterEdit != 1 {
+		t.Fatalf("history changes after edit = %d, want 1", afterEdit)
+	}
+	h.conv = driver.fresh
+	settleContinuationTestTurn(t, h, edited.Turn, "EDIT_DONE", domain.TurnStateCompleted)
+	if _, err := h.svc.ActivateBranch(ctx, testSession, edited.SourceBranchID); err != nil {
+		t.Fatal(err)
+	}
+	rules.mu.Lock()
+	defer rules.mu.Unlock()
+	if rules.historyChanged != 2 {
+		t.Fatalf("history changes after branch switch = %d, want 2", rules.historyChanged)
 	}
 }

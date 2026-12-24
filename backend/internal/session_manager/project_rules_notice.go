@@ -22,6 +22,9 @@ const (
 	projectRulesRemovedNotice = "Orchestrator project instructions were removed since this session started (revision %s). Ignore the project-specific rules in your system prompt."
 )
 
+// projectRulesUnknown marks a session whose agent may lack the rules it was last given.
+const projectRulesUnknown = ""
+
 var projectRulesRevisionPattern = regexp.MustCompile(`Orchestrator project instructions[^\n]*\(revision ([0-9a-f]{16})\)`)
 
 // sessionProjectRules returns the project instructions a session of kind gets;
@@ -88,15 +91,16 @@ func (m *Manager) ProjectInstructionsNotice(ctx context.Context, rec domain.Sess
 		return ""
 	}
 	rules = strings.TrimSpace(rules)
+	known := recorded && told != projectRulesUnknown
 	switch {
-	case recorded && told == current:
+	case known && told == current:
 		return ""
-	case !recorded && rules == "":
-		if err := store.RecordSessionProjectRulesHash(ctx, rec.ID, current, true); err != nil {
+	case !known && rules == "":
+		if err := store.RecordSessionProjectRulesHash(ctx, rec.ID, current, false); err != nil {
 			m.logger.Warn("record session project rules failed", "sessionID", rec.ID, "error", err)
 		}
 		return ""
-	case !recorded:
+	case !known:
 		return fmt.Sprintf(projectRulesCurrentNotice, current) + "\n\n" + rules
 	case rules == "":
 		return fmt.Sprintf(projectRulesRemovedNotice, current)
@@ -118,6 +122,21 @@ func (m *Manager) ProjectInstructionsDelivered(ctx context.Context, id domain.Se
 	}
 	revision := matches[len(matches)-1][1]
 	if err := store.RecordSessionProjectRulesHash(ctx, id, revision, false); err != nil {
+		m.logger.Warn("record session project rules failed", "sessionID", id, "error", err)
+	}
+}
+
+// ProjectInstructionsHistoryChanged marks session id's delivered rules as
+// unknown after an edit, branch switch or rollback replaced its history.
+func (m *Manager) ProjectInstructionsHistoryChanged(ctx context.Context, id domain.SessionID) {
+	store, ok := m.store.(projectRulesStore)
+	if !ok {
+		return
+	}
+	if _, recorded, err := store.SessionProjectRulesHash(ctx, id); err != nil || !recorded {
+		return
+	}
+	if err := store.RecordSessionProjectRulesHash(ctx, id, projectRulesUnknown, false); err != nil {
 		m.logger.Warn("record session project rules failed", "sessionID", id, "error", err)
 	}
 }

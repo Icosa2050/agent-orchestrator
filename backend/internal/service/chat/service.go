@@ -291,6 +291,8 @@ func (s *Service) heardUser(ctx context.Context, record domain.SessionRecord, ms
 type ProjectInstructions interface {
 	ProjectInstructionsNotice(ctx context.Context, record domain.SessionRecord) string
 	ProjectInstructionsDelivered(ctx context.Context, id domain.SessionID, providerText string)
+	// ProjectInstructionsHistoryChanged forgets what was delivered when the provider history was replaced.
+	ProjectInstructionsHistoryChanged(ctx context.Context, id domain.SessionID)
 }
 
 // SetProjectInstructions installs the project instructions notice.
@@ -309,6 +311,12 @@ func (s *Service) projectInstructionsNotice(ctx context.Context, record domain.S
 func (s *Service) providerInputAccepted(ctx context.Context, id domain.SessionID, text string) {
 	if s.rules != nil {
 		s.rules.ProjectInstructionsDelivered(ctx, id, text)
+	}
+}
+
+func (s *Service) projectInstructionsHistoryChanged(ctx context.Context, id domain.SessionID) {
+	if s.rules != nil {
+		s.rules.ProjectInstructionsHistoryChanged(context.WithoutCancel(ctx), id)
 	}
 }
 

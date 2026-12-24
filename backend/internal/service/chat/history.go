@@ -134,7 +134,11 @@ func (s *Service) Rollback(ctx context.Context, id domain.SessionID, turnID, fil
 	if !ports.SupportsRollback(controller.conv) {
 		return 0, ErrRollbackUnsupported
 	}
-	return controller.Rollback(ctx, turnID, filePlanID)
+	removed, err := controller.Rollback(ctx, turnID, filePlanID)
+	if err == nil {
+		s.projectInstructionsHistoryChanged(ctx, id)
+	}
+	return removed, err
 }
 
 // ForkConversation branches this session's provider conversation and returns the
@@ -1193,6 +1197,7 @@ func (s *Service) installStartedBranchController(
 	if owner.Kind == domain.ConversationOwnerSession {
 		s.watchBackgroundTasks(replacement)
 		s.publishBackgroundTasksChanged(id)
+		s.projectInstructionsHistoryChanged(ctx, id)
 	}
 
 	go func() {
