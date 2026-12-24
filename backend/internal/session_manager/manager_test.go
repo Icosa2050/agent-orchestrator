@@ -7748,6 +7748,31 @@ func TestSpawnRecordsTheRulesItsPromptWasBuiltWith(t *testing.T) {
 	}
 }
 
+func TestChatForkDoesNotRecordProjectRulesBaseline(t *testing.T) {
+	cfg := testRoleAgents()
+	cfg.AgentRules = "Rule after edit."
+	st := &projectRulesFakeStore{fakeStore: newFakeStore(), rulesHash: map[domain.SessionID]string{}}
+	st.projects["mer"] = domain.ProjectRecord{ID: "mer", Config: cfg}
+	lookPath := func(string) (string, error) { return "/bin/true", nil }
+	m := New(Deps{Runtime: &fakeRuntime{}, Agents: fakeAgents{}, Workspace: &fakeWorkspace{}, Store: st, Messenger: &fakeMessenger{},
+		Chat: &recordingLauncher{}, Lifecycle: &fakeLCM{store: st.fakeStore}, DataDir: t.TempDir(), LookPath: lookPath})
+	rec, _, _, err := m.Spawn(ctx, ports.SpawnConfig{
+		ProjectID: "mer", Kind: domain.KindWorker, Harness: domain.HarnessCodex, RequestedMode: domain.SessionModeChat,
+		Fork: &ports.SpawnFork{SourceSessionID: "mer-0", StartPoint: "abc", PrepareChat: func(context.Context, ports.ForkTarget) (string, error) {
+			return "forked-thread", nil
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := st.rulesHash[rec.ID]; ok {
+		t.Fatalf("fork recorded baseline %q; its copied conversation may keep older rules", got)
+	}
+	if note, _ := m.ProjectInstructionsNotice(ctx, rec.ID); !strings.HasPrefix(note, projectRulesCurrentNotice) || !strings.Contains(note, "Rule after edit.") {
+		t.Fatalf("fork notice = %q, want the current rules once", note)
+	}
+}
+
 func TestRestoreDoesNotRecordProjectRulesBaseline(t *testing.T) {
 	cfg := testRoleAgents()
 	cfg.OrchestratorRules = "Rule after edit."

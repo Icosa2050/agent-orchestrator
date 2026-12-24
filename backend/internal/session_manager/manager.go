@@ -8031,7 +8031,10 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	if err != nil {
 		return "", "", spawnAttribution{}, err
 	}
-	m.recordStartingProjectRules(ctx, sessionID, rulesRevision)
+	if cfg.Fork == nil {
+		// A fork continues its original's conversation, which may hold older rules.
+		m.recordStartingProjectRules(ctx, sessionID, rulesRevision)
+	}
 	return prompt, systemPrompt, attr, nil
 }
 

@@ -524,7 +524,10 @@ func (m *Manager) retryFailedChatSpawn(ctx context.Context, rec domain.SessionRe
 	if err != nil {
 		return RestoreResult{}, false, err
 	}
-	m.ProjectInstructionsDelivered(ctx, rec.ID, rulesRevision)
+	forkRetry := m.forkRetry != nil && m.isSessionFork(ctx, rec.ID)
+	if !forkRetry {
+		m.ProjectInstructionsDelivered(ctx, rec.ID, rulesRevision)
+	}
 	// The retry reuses the original session id, so this rewrites the same
 	// prompt file the SessionStart hook reads; without it a retried chat
 	// session would start with hooks but no standing instructions.
@@ -538,7 +541,7 @@ func (m *Manager) retryFailedChatSpawn(ctx context.Context, rec domain.SessionRe
 		Harness: rec.Harness, RequestedMode: domain.SessionModeChat,
 		AgentConfig: config, AgentConfigResolved: true, Async: true,
 	}
-	if m.forkRetry != nil && m.isSessionFork(ctx, rec.ID) {
+	if forkRetry {
 		// A fork that failed to start is copied again from its original;
 		// a plain restart would leave an empty chat in a blank worktree.
 		fork, err := m.forkRetry(ctx, rec)
