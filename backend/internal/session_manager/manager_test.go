@@ -7673,8 +7673,14 @@ func TestProjectInstructionsNoticeTellsExistingSessionOfRuleEdits(t *testing.T) 
 	m.ProjectInstructionsDelivered(ctx, rec.ID, rev)
 
 	setRules("")
-	if note, rev := m.ProjectInstructionsNotice(ctx, rec.ID); note != projectRulesRemovedNotice || rev != projectRulesRevision("") {
+	note, rev = m.ProjectInstructionsNotice(ctx, rec.ID)
+	if note != projectRulesRemovedNotice || rev != projectRulesRevision("") {
 		t.Fatalf("removed rules notice = %q, revision %q", note, rev)
+	}
+	m.ProjectInstructionsDelivered(ctx, rec.ID, rev)
+	m.ProjectInstructionsHistoryChanged(ctx, rec.ID)
+	if note, _ := m.ProjectInstructionsNotice(ctx, rec.ID); note != projectRulesRemovedNotice {
+		t.Fatalf("a history change after removal must repeat the removal, got %q", note)
 	}
 }
 

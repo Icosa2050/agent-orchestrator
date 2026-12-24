@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -168,5 +169,36 @@ func TestEditAndBranchActivationResendTheRules(t *testing.T) {
 	}
 	if delivered, changes := rules.state(); changes != 2 || len(delivered) != 2 {
 		t.Fatalf("history changes = %d, delivered = %v, want 2 and 2", changes, delivered)
+	}
+}
+
+func TestRetryOfReplayedInputEndsWithTheCurrentRules(t *testing.T) {
+	h := newHarness(t)
+	rules := installProjectInstructions(h)
+	ctx := context.Background()
+	rules.edit("rev-old")
+	failed, err := h.svc.Send(ctx, testSession, ports.ChatUserMessage{Text: "first", Origin: domain.MessageOriginHuman})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.conv.emit(ports.ChatEvent{Kind: ports.ChatEventTurnCompleted,
+		ProviderTurnID: failed.ProviderTurnID, TurnState: domain.TurnStateFailed, Err: errors.New("provider failed")})
+	failedTurnSnapshot(t, h, failed.ID)
+	rules.edit("rev-new")
+	second := completeTurn(t, h, "second", "provider-turn-2")
+	h.awaitSnapshot(t, func(s store.ConversationSnapshot) bool {
+		turn, ok := turnByID(s, second)
+		return ok && turn.State == domain.TurnStateCompleted
+	})
+	if _, err := h.svc.RetryTurn(ctx, testSession, failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.awaitSnapshot(t, func(store.ConversationSnapshot) bool { return len(h.conv.sentMessages()) == 3 })
+	text := continuationProviderContext(h.conv.sentMessages()[2])
+	if !strings.Contains(text, rulesNote+" rev-old") || strings.LastIndex(text, rulesNote) != strings.LastIndex(text, rulesNote+" rev-new") {
+		t.Fatalf("retried input = %q, want the replayed note followed by the current one", text)
+	}
+	if delivered, changes := rules.state(); changes != 1 || delivered[len(delivered)-1] != "rev-new" {
+		t.Fatalf("history changes = %d, delivered = %v", changes, delivered)
 	}
 }

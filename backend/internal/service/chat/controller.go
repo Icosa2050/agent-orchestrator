@@ -2118,6 +2118,7 @@ func (c *Controller) retryTurnLocked(ctx context.Context, turnID string, autoRes
 	if err != nil {
 		return domain.ConversationTurn{}, err
 	}
+	replaysRenderedInput := prompt.ProviderInputText != "" && prompt.ProviderInputText != prompt.Text
 	if prompt.ProviderInputText != "" {
 		prompt.Text = prompt.ProviderInputText
 	}
@@ -2161,6 +2162,10 @@ func (c *Controller) retryTurnLocked(ctx context.Context, turnID string, autoRes
 			}
 		}
 		return domain.ConversationTurn{}, ErrTurnNotRetryable
+	}
+	if replaysRenderedInput && c.projectInstructions != nil {
+		// The replayed input may quote older project instructions; the current ones follow it.
+		c.projectInstructions.ProjectInstructionsHistoryChanged(context.WithoutCancel(ctx), c.sessionID)
 	}
 	turn, err := c.dispatch(ctx, newTurnID, ports.ChatUserMessage{
 		Text:            prompt.Text,

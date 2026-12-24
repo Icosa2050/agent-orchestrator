@@ -105,6 +105,8 @@ func (m *Manager) ProjectInstructionsNotice(ctx context.Context, id domain.Sessi
 	switch {
 	case known && told == current:
 		return "", ""
+	case !known && rules == "" && recorded:
+		return projectRulesRemovedNotice, current
 	case !known && rules == "":
 		m.ProjectInstructionsDelivered(ctx, id, current)
 		return "", ""
