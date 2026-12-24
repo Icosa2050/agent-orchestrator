@@ -1089,6 +1089,11 @@ type SessionNumFloor struct {
 	MaxNum   int64
 }
 
+type SessionProjectRule struct {
+	SessionID string
+	RulesHash string
+}
+
 type SessionRead struct {
 	SessionID string
 	ReplyAt   sql.NullTime
