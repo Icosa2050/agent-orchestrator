@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/datadirlock"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	aoprocess "github.com/aoagents/agent-orchestrator/backend/internal/process"
 	"github.com/aoagents/agent-orchestrator/backend/internal/processalive"
@@ -254,6 +255,25 @@ func lockPath(dataDir, sessionID string) (string, error) {
 	return filepath.Join(dir, "host.lock"), nil
 }
 
+// hostGuardWait bounds how long a host waits for another to finish taking or
+// releasing the same session's launch lock, which takes milliseconds.
+const hostGuardWait = 5 * time.Second
+
+// lockHostGuard serializes taking and releasing sessionID's launch lock. Two
+// hosts can both judge a lock stale; without the guard the slower one removes
+// the replacement the faster one just created, and both start a provider. The
+// guard file lives outside chat-hosts/<session>, which cleanup removes whole,
+// so every contender locks the same file; it is never deleted. Hosts from
+// older versions don't take it.
+func lockHostGuard(dataDir, sessionID string) (*datadirlock.Lock, error) {
+	lock, err := datadirlock.AcquireNamed(context.Background(), filepath.Join(dataDir, "chat-host-guards"), sessionID+".lock", hostGuardWait)
+	if err != nil {
+		// Fail closed: without the guard, ownership can't be decided safely.
+		return nil, errors.Errorf("%w: launch guard: %w", ErrHostExists, err)
+	}
+	return lock, nil
+}
+
 func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	dir, err := hostDir(dataDir, sessionID)
 	if err != nil {
@@ -265,6 +285,11 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // Directories need execute permission; access is owner-only.
 		return nil, err
 	}
+	guard, err := lockHostGuard(dataDir, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = guard.Release() }()
 	path, _ := lockPath(dataDir, sessionID)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // AO-owned capability directory.
 	if errors.Is(err, os.ErrExist) {
@@ -300,6 +325,14 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		_ = os.Chtimes(path, started, started)
 	}
 	return func() {
+		// Without the guard, a host that just reclaimed this lock could lose it
+		// to the check below. Leave the lock: once this process exits, it is
+		// reclaimable as dead.
+		guard, err := lockHostGuard(dataDir, sessionID)
+		if err != nil {
+			return
+		}
+		defer func() { _ = guard.Release() }()
 		owner, err := os.ReadFile(path) //nolint:gosec // AO-owned path derived from validated session id.
 		// Another host may own the lock by now if the directory was deleted.
 		if err == nil && strings.TrimSpace(string(owner)) == strconv.Itoa(os.Getpid()) {
@@ -561,8 +594,12 @@ func Reconcile(ctx context.Context, dataDir string, keep map[string]struct{}) er
 			if lockErr != nil {
 				continue
 			}
-			path, _ := descriptorPath(dataDir, sessionID)
-			_ = os.Remove(path)
+			// Another host may have started and published since d was read;
+			// delete only a descriptor whose owner is still dead.
+			if current, err := readDescriptor(dataDir, sessionID); err == nil && !current.ownerAlive() {
+				path, _ := descriptorPath(dataDir, sessionID)
+				_ = os.Remove(path)
+			}
 			release()
 			continue
 		}
