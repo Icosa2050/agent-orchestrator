@@ -18,3 +18,13 @@ func AliveSince(pid int, recordedAt time.Time) bool {
 	started, ok := startTime(pid)
 	return !ok || recordedAt.IsZero() || !started.After(recordedAt.Add(startTimeSlack))
 }
+
+// StartTime is the kernel's creation time for pid, where it can be read. It
+// does not move with later wall-clock steps, so a record that stores it can
+// be checked against the same value later.
+func StartTime(pid int) (time.Time, bool) {
+	if pid <= 0 {
+		return time.Time{}, false
+	}
+	return startTime(pid)
+}

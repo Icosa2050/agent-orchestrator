@@ -1029,23 +1029,32 @@ func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
+	selfStart, ok := processalive.StartTime(os.Getpid())
+	if !ok {
+		t.Fatal("no start time for the test process")
+	}
 	// The test process holds the recorded pid. Records written before it
 	// started name a dead host whose pid it reused; records written after
-	// could be its own.
+	// could be its own. Records with the owner's kernel start time are
+	// judged by it alone, so a clock stepped back since the owner started
+	// (wall-clock times before selfStart) can't make a live owner look dead.
 	for _, tc := range []struct {
-		name       string
-		recordedAt time.Time
-		connectErr error
-		lockErr    error
+		name         string
+		recordedAt   time.Time
+		ownerStarted time.Time
+		connectErr   error
+		lockErr      error
 	}{
-		{"reused", time.Now().Add(-time.Hour), ErrNotRunning, nil},
-		{"live", time.Now(), ErrOwnershipInconclusive, ErrHostExists},
+		{"reused", time.Now().Add(-time.Hour), time.Time{}, ErrNotRunning, nil},
+		{"live", time.Now(), time.Time{}, ErrOwnershipInconclusive, ErrHostExists},
+		{"reused-kernel", time.Now(), selfStart.Add(-time.Hour), ErrNotRunning, nil},
+		{"live-after-clock-step", selfStart.Add(-time.Hour), selfStart, ErrOwnershipInconclusive, ErrHostExists},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dataDir := t.TempDir()
 			if err := writeDescriptor(dataDir, Descriptor{
 				Version: ProtocolVersion, SessionID: tc.name, Address: address, Token: "test",
-				PID: os.Getpid(), StartedAt: tc.recordedAt,
+				PID: os.Getpid(), StartedAt: tc.recordedAt, ProcessStartedAt: tc.ownerStarted,
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -1058,7 +1067,11 @@ func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
+			owner := strconv.Itoa(os.Getpid())
+			if !tc.ownerStarted.IsZero() {
+				owner += " " + strconv.FormatInt(tc.ownerStarted.UnixNano(), 10)
+			}
+			if err := os.WriteFile(path, []byte(owner+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Chtimes(path, tc.recordedAt, tc.recordedAt); err != nil {
