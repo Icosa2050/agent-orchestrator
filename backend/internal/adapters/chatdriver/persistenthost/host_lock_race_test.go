@@ -83,20 +83,28 @@ func TestHostRunContender(t *testing.T) {
 	}
 }
 
-// TestHostLockRaceProvider is the stub provider: it logs its start, then stays
-// up until the parent test creates the release file.
+// TestHostLockRaceProvider is the stub provider: it logs its start ("+pid"),
+// stays up until the parent test creates the release file, and logs its exit
+// ("-pid"). Staying up until every contender has reported keeps a contender
+// that was still waiting for the guard from legitimately starting a second
+// host after the first one finished, which a short-lived stub would count as
+// a second start.
 func TestHostLockRaceProvider(t *testing.T) {
 	starts := os.Getenv(lockRaceStartsEnv)
 	release := os.Getenv(lockRaceReleaseEnv)
 	if starts == "" || release == "" || os.Getenv(lockRaceDirEnv) == "" {
 		t.Skip("subprocess only")
 	}
-	f, err := os.OpenFile(starts, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600) //nolint:gosec // test temp file.
-	if err != nil {
-		t.Fatal(err)
+	logEvent := func(event string) {
+		f, err := os.OpenFile(starts, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600) //nolint:gosec // test temp file.
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fmt.Fprintf(f, "%s%d\n", event, os.Getpid())
+		_ = f.Close()
 	}
-	_, _ = fmt.Fprintln(f, os.Getpid())
-	_ = f.Close()
+	logEvent("+")
+	defer logEvent("-")
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if _, err := os.Stat(release); err == nil {
 			return
@@ -284,7 +292,21 @@ func TestConcurrentHostRecoveryStartsOneProvider(t *testing.T) {
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
 					t.Fatal(err)
 				}
-				if got := len(strings.Fields(string(data))); got != tc.owners || held+done != n {
+				events := strings.Fields(string(data))
+				got, alive, maxAlive := 0, 0, 0
+				for _, event := range events {
+					if strings.HasPrefix(event, "+") {
+						got++
+						alive++
+						maxAlive = max(maxAlive, alive)
+					} else {
+						alive--
+					}
+				}
+				if maxAlive > 1 {
+					t.Fatalf("%d providers alive at once; events %v", maxAlive, events)
+				}
+				if got != tc.owners || held+done != n {
 					t.Fatalf("%d provider starts, want %d; outcomes %v", got, tc.owners, outcomes)
 				}
 			})
@@ -353,39 +375,65 @@ func TestHostLockReleaseKeepsAnotherOwnersLock(t *testing.T) {
 	}
 }
 
-// A release that meets a guard held past its wait still removes the lock
-// once the guard frees: a lock left naming a live pool or daemon would block
-// the session until that process exits.
+// TestHostGuardHolder is a subprocess: it holds the session's launch guard
+// until its stdin closes.
+func TestHostGuardHolder(t *testing.T) {
+	dir := os.Getenv(lockRaceDirEnv)
+	if dir == "" || os.Getenv("AO_HOST_GUARD_HOLDER") != "1" {
+		t.Skip("subprocess only")
+	}
+	guard, err := lockHostGuard(dir, lockRaceSession, hostGuardWait)
+	if err != nil {
+		fmt.Println("error", err)
+		return
+	}
+	defer func() { _ = guard.Release() }()
+	fmt.Println("held")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+}
+
+// Another process holding the guard past its wait must neither stall release
+// (callers release under a pool's mutex) nor make it give up: a lock left
+// naming a live pool or daemon would block the session until that exits.
 func TestHostLockReleaseOutlastsGuardContention(t *testing.T) {
-	const wait = 50 * time.Millisecond
-	hostGuardWaitOverride.Store(int64(wait))
-	defer hostGuardWaitOverride.Store(0)
 	dataDir := t.TempDir()
 	release, err := acquireHostLock(dataDir, lockRaceSession)
 	if err != nil {
 		t.Fatal(err)
 	}
-	guard, err := lockHostGuard(dataDir, lockRaceSession)
+	holder := exec.Command(os.Args[0], "-test.run=^TestHostGuardHolder$") //nolint:gosec // the test binary itself.
+	holder.Env = append(os.Environ(), lockRaceDirEnv+"="+dataDir, "AO_HOST_GUARD_HOLDER=1")
+	holder.Stderr = os.Stderr
+	input, err := holder.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	released := make(chan struct{})
-	go func() {
-		release()
-		close(released)
-	}()
-	select {
-	case <-released:
-	case <-time.After(5 * time.Second):
-		t.Fatal("release blocked on a held guard")
+	output, err := holder.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = input.Close()
+		_ = holder.Wait()
+	})
+	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "held\n" {
+		t.Fatalf("guard holder: %q %v", line, err)
+	}
+	started := time.Now()
+	release()
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("release waited %v for a held guard", elapsed)
 	}
 	path, _ := lockPath(dataDir, lockRaceSession)
-	time.Sleep(3 * wait)
+	time.Sleep(hostGuardWait + 500*time.Millisecond)
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("lock removed without the guard: %v", err)
 	}
-	_ = guard.Release()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	_ = input.Close()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 			break
 		}
@@ -398,4 +446,31 @@ func TestHostLockReleaseOutlastsGuardContention(t *testing.T) {
 		t.Fatalf("reacquire after release: %v", err)
 	}
 	again()
+}
+
+// Every lock this process writes holds its pid. A release that runs after the
+// lock was removed (session cleanup) and taken again here must keep the newer
+// lock.
+func TestHostLockLateReleaseKeepsSamePIDReacquire(t *testing.T) {
+	dataDir := t.TempDir()
+	first, err := acquireHostLock(dataDir, lockRaceSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _ := lockPath(dataDir, lockRaceSession)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	second, err := acquireHostLock(dataDir, lockRaceSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("late release removed the newer lock: %v", err)
+	}
+	second()
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("release kept its own lock: %v", err)
+	}
 }

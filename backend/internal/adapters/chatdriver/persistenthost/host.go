@@ -259,8 +259,15 @@ func lockPath(dataDir, sessionID string) (string, error) {
 // releasing the same session's launch lock, which takes milliseconds.
 const hostGuardWait = 5 * time.Second
 
-// hostGuardWaitOverride replaces hostGuardWait in tests when nonzero.
-var hostGuardWaitOverride atomic.Int64
+// hostLockGenerations numbers this process's acquisitions of each launch lock.
+// Every lock it writes holds the same pid, so a release that runs late (after
+// the lock was removed and taken again here) checks its generation before
+// removing the lock.
+var hostLockGenerations struct {
+	sync.Mutex
+	next    uint64
+	current map[string]uint64
+}
 
 // lockHostGuard serializes taking and releasing sessionID's launch lock. Two
 // hosts can both judge a lock stale; without the guard the slower one removes
@@ -268,11 +275,7 @@ var hostGuardWaitOverride atomic.Int64
 // guard file lives outside chat-hosts/<session>, which cleanup removes whole,
 // so every contender locks the same file; it is never deleted. Hosts from
 // older versions don't take it.
-func lockHostGuard(dataDir, sessionID string) (*datadirlock.Lock, error) {
-	wait := hostGuardWait
-	if override := time.Duration(hostGuardWaitOverride.Load()); override > 0 {
-		wait = override
-	}
+func lockHostGuard(dataDir, sessionID string, wait time.Duration) (*datadirlock.Lock, error) {
 	lock, err := datadirlock.AcquireNamed(context.Background(), filepath.Join(dataDir, "chat-host-guards"), sessionID+".lock", wait)
 	if err != nil {
 		// Fail closed: without the guard, ownership can't be decided safely.
@@ -292,7 +295,7 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // Directories need execute permission; access is owner-only.
 		return nil, err
 	}
-	guard, err := lockHostGuard(dataDir, sessionID)
+	guard, err := lockHostGuard(dataDir, sessionID, hostGuardWait)
 	if err != nil {
 		return nil, err
 	}
@@ -331,15 +334,30 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	if started, ok := processalive.StartTime(os.Getpid()); ok {
 		_ = os.Chtimes(path, started, started)
 	}
-	// release reports false while another contender holds the guard. Without
-	// the guard, a host that just reclaimed this lock could lose it to the
-	// check below.
-	release := func() bool {
-		guard, err := lockHostGuard(dataDir, sessionID)
+	hostLockGenerations.Lock()
+	hostLockGenerations.next++
+	generation := hostLockGenerations.next
+	if hostLockGenerations.current == nil {
+		hostLockGenerations.current = make(map[string]uint64)
+	}
+	hostLockGenerations.current[path] = generation
+	hostLockGenerations.Unlock()
+	// release reports false while another contender holds the guard, and true
+	// once its guarded check ran or the guard failed for good (an unlockable
+	// file system: then the lock stays for dead-owner reclaim). Without the
+	// guard, a host that just reclaimed this lock could lose it to the check.
+	release := func(wait time.Duration) bool {
+		guard, err := lockHostGuard(dataDir, sessionID, wait)
 		if err != nil {
 			return !errors.Is(err, datadirlock.ErrLocked)
 		}
 		defer func() { _ = guard.Release() }()
+		hostLockGenerations.Lock()
+		defer hostLockGenerations.Unlock()
+		if hostLockGenerations.current[path] != generation {
+			return true // a newer acquisition in this process owns the lock
+		}
+		delete(hostLockGenerations.current, path)
 		owner, err := os.ReadFile(path) //nolint:gosec // AO-owned path derived from validated session id.
 		// Another host may own the lock by now if the directory was deleted.
 		if err == nil && strings.TrimSpace(string(owner)) == strconv.Itoa(os.Getpid()) {
@@ -348,14 +366,17 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		return true
 	}
 	return func() {
-		if release() {
+		// Callers release under their own locks (a pool's mutex), so try the
+		// guard once without waiting.
+		if release(0) {
 			return
 		}
 		// A lock left naming this live process (a pool, the daemon) would block
-		// the session until it exits, so keep trying without holding up the
-		// caller. Each attempt waits for the guard before giving up.
+		// the session until it exits, so keep trying in the background. Each
+		// attempt waits up to hostGuardWait. If the process exits first, its
+		// lock names a dead pid and is reclaimed.
 		go func() {
-			for !release() {
+			for !release(hostGuardWait) {
 			}
 		}()
 	}, nil
