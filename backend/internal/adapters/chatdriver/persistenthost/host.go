@@ -351,7 +351,10 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		}
 		// A lock naming this live process would block the session until it exits.
 		go func() {
-			for !release(hostGuardWait) {
+			for {
+				if release(hostGuardWait) {
+					return
+				}
 			}
 		}()
 	}, nil
