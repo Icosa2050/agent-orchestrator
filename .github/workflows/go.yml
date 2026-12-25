@@ -6,6 +6,10 @@ on:
       windows:
         type: boolean
         required: true
+      macos:
+        type: boolean
+        required: false
+        default: false
       core_packages:
         type: string
         required: false
@@ -272,6 +276,27 @@ jobs:
 
       - name: Test Goose readiness and inventory
         run: go test -race -count=1 -timeout=10m -run '^Test(FindInstalledBinary|WarmReadinessAndFindInstalled|PresslyGoose|Refresh|Probe|ReadinessCoordinator)' ./internal/service/agent
+
+  # Chat host ownership judges a recorded pid by its process start time, which
+  # is only read on macOS and Windows; Linux skips those tests. Run the two
+  # packages whole here so macOS needs no manual run.
+  macos-chat-host:
+    if: inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Test macOS Chat host ownership and process liveness
+        run: go test -race -count=1 -timeout=15m ./internal/processalive/ ./internal/adapters/chatdriver/persistenthost/
 
   lint:
     runs-on: ubuntu-latest
