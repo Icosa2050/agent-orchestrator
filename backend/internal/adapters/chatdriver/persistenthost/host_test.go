@@ -1016,9 +1016,7 @@ func TestAcquireHostLockReclaimsDeadOwner(t *testing.T) {
 	release()
 }
 
-// After a reboot or update kills a host, the OS can hand its pid to an
-// unrelated process. Resume must then relaunch, not report the stale records
-// as a live owner forever.
+// After a reboot the OS can hand a dead host's pid to an unrelated process.
 func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
 	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
 		t.Skip("process start times are only read on Windows and macOS")
@@ -1033,11 +1031,7 @@ func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	_ = listener.Close()
-	// The test process holds the recorded pid. Legacy records carry only
-	// wall-clock times: written before it started, they name a dead host whose
-	// pid it reused; written after, they could be its own. Current records
-	// carry the owner's kernel start time (descriptor field, lock mtime), so a
-	// clock set back since the owner started can't make it look dead.
+	// The test process holds the pid; record times before its start mean reuse.
 	for _, tc := range []struct {
 		name         string
 		startedAt    time.Time // descriptor wall-clock time
@@ -1084,8 +1078,6 @@ func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
 		})
 	}
 
-	// A lock taken now is dated by the owner's kernel start time, whatever the
-	// wall clock says, and keeps the pid-only content older hosts parse.
 	t.Run("lock-dated-by-start", func(t *testing.T) {
 		dataDir := t.TempDir()
 		release, err := acquireHostLock(dataDir, "dated")
@@ -1116,8 +1108,7 @@ func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
 
 func TestConnectOrStartWaitsForOldControllerToDetach(t *testing.T) {
 	t.Run("current", func(t *testing.T) { testConnectOrStartWaitsForOldControllerToDetach(t, false) })
-	// A clock set back since the host started leaves its descriptor's wall-clock
-	// time before its process start; the wait must still see a live owner.
+	// The descriptor's wall-clock time now predates the host's process start.
 	t.Run("clock-set-back", func(t *testing.T) {
 		if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
 			t.Skip("process start times are only read on Windows and macOS")
@@ -1150,8 +1141,7 @@ func testConnectOrStartWaitsForOldControllerToDetach(t *testing.T, clockSetBack 
 	connected := make(chan *Transport, 1)
 	connectErr := make(chan error, 1)
 	replacementCfg := cfg
-	// Without a launch fallback, judging the live owner dead fails here
-	// instead of starting a second host that the launch lock then refuses.
+	// Without a launch fallback, a live owner judged dead fails here.
 	replacementCfg.ReconnectOnly = clockSetBack
 	go func() {
 		transport, err := ConnectOrStart(context.Background(), replacementCfg)

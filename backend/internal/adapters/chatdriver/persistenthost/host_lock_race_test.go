@@ -17,11 +17,6 @@ import (
 	"time"
 )
 
-// Concurrent hosts recovering one session from a stale launch lock must admit
-// exactly one owner: each one that wins starts a provider on the same
-// conversation. These tests race real processes (copies of the test binary)
-// on temporary data dirs; no real AO data or provider is involved.
-
 const (
 	lockRaceDirEnv     = "AO_HOST_LOCK_RACE_DIR"
 	lockRaceStartsEnv  = "AO_HOST_LOCK_RACE_STARTS"
@@ -30,8 +25,6 @@ const (
 	nonexistentPID     = 2147483647
 )
 
-// TestHostLockContender is a subprocess: on "go" it takes the launch lock,
-// reports the outcome, and holds a won lock until its stdin closes.
 func TestHostLockContender(t *testing.T) {
 	dir := os.Getenv(lockRaceDirEnv)
 	if dir == "" {
@@ -55,8 +48,6 @@ func TestHostLockContender(t *testing.T) {
 	_, _ = io.Copy(io.Discard, in)
 }
 
-// TestHostRunContender is a subprocess: on "go" it runs a chat host whose
-// provider is TestHostLockRaceProvider, and reports how Run ended.
 func TestHostRunContender(t *testing.T) {
 	dir := os.Getenv(lockRaceDirEnv)
 	if dir == "" || os.Getenv(lockRaceStartsEnv) == "" {
@@ -83,12 +74,7 @@ func TestHostRunContender(t *testing.T) {
 	}
 }
 
-// TestHostLockRaceProvider is the stub provider: it logs its start ("+pid"),
-// stays up until the parent test creates the release file, and logs its exit
-// ("-pid"). Staying up until every contender has reported keeps a contender
-// that was still waiting for the guard from legitimately starting a second
-// host after the first one finished, which a short-lived stub would count as
-// a second start.
+// Stays up until released, so a contender that waited can't start a later host.
 func TestHostLockRaceProvider(t *testing.T) {
 	starts := os.Getenv(lockRaceStartsEnv)
 	release := os.Getenv(lockRaceReleaseEnv)
@@ -118,8 +104,6 @@ type lockContender struct {
 	output *bufio.Reader
 }
 
-// startContenders starts n copies of the test binary running test, each ready
-// to act on "go". Closing their stdin ends them.
 func startContenders(t *testing.T, n int, test string, env ...string) []lockContender {
 	t.Helper()
 	var contenders []lockContender
@@ -157,8 +141,6 @@ func startContenders(t *testing.T, n int, test string, env ...string) []lockCont
 	return contenders
 }
 
-// writeStaleLock leaves the launch lock a dead or older host would: pid-only
-// content, as every AO version writes it, dated recordedAt.
 func writeStaleLock(t *testing.T, dataDir string, pid int, recordedAt time.Time) {
 	t.Helper()
 	dir, err := hostDir(dataDir, lockRaceSession)
@@ -187,11 +169,9 @@ type staleLockCase struct {
 
 func staleLockCases() []staleLockCase {
 	return []staleLockCase{
-		// The test process is alive but started after this lock was written, so
-		// it reused the pid of the dead host that wrote it.
+		// Alive, but started after this lock was written.
 		{"reused", os.Getpid(), time.Now().Add(-time.Hour), 1, true},
 		{"nonexistent", nonexistentPID, time.Now(), 1, false},
-		// A live owner (the test process, which started before the lock) keeps it.
 		{"live", os.Getpid(), time.Now(), 0, false},
 	}
 }
@@ -211,8 +191,7 @@ func TestConcurrentHostLockReclaimAdmitsOneOwner(t *testing.T) {
 				dataDir := t.TempDir()
 				writeStaleLock(t, dataDir, tc.pid, tc.recordedAt)
 				contenders := startContenders(t, n, "TestHostLockContender", lockRaceDirEnv+"="+dataDir)
-				// Every winner holds its lock until all have reported, so two
-				// winners can't hide behind a release.
+				// Winners hold their lock until all report, so none hides behind a release.
 				var owners []int
 				for _, c := range contenders {
 					line, err := c.output.ReadString('\n')
@@ -253,8 +232,7 @@ func TestConcurrentHostRecoveryStartsOneProvider(t *testing.T) {
 						results <- strings.TrimSpace(line)
 					}()
 				}
-				// Losers report at once; a winner's Run lasts until its provider
-				// exits. Wait for every loser, then end the providers.
+				// Losers report at once; winners run until the release file exists.
 				var held, done int
 				var outcomes []string
 				collect := func(line string) {
@@ -314,15 +292,13 @@ func TestConcurrentHostRecoveryStartsOneProvider(t *testing.T) {
 	}
 }
 
-// Hosts in one process (a pool takes a lock per session) contend too.
 func TestConcurrentHostLockReclaimInOneProcess(t *testing.T) {
 	dataDir := t.TempDir()
 	writeStaleLock(t, dataDir, nonexistentPID, time.Now())
 	const n = 8
 	start, hold := make(chan struct{}), make(chan struct{})
 	var wg sync.WaitGroup
-	// Winners hold their lock until every result is counted, so two winners
-	// can't hide behind a release.
+	// Winners hold their lock until all report, so none hides behind a release.
 	errs := make(chan error, n)
 	for range n {
 		wg.Go(func() {
@@ -353,7 +329,6 @@ func TestConcurrentHostLockReclaimInOneProcess(t *testing.T) {
 	}
 }
 
-// Release removes only the lock its caller still owns.
 func TestHostLockReleaseKeepsAnotherOwnersLock(t *testing.T) {
 	dataDir := t.TempDir()
 	release, err := acquireHostLock(dataDir, lockRaceSession)
@@ -375,8 +350,6 @@ func TestHostLockReleaseKeepsAnotherOwnersLock(t *testing.T) {
 	}
 }
 
-// TestHostGuardHolder is a subprocess: it holds the session's launch guard
-// until its stdin closes.
 func TestHostGuardHolder(t *testing.T) {
 	dir := os.Getenv(lockRaceDirEnv)
 	if dir == "" || os.Getenv("AO_HOST_GUARD_HOLDER") != "1" {
@@ -392,9 +365,7 @@ func TestHostGuardHolder(t *testing.T) {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
-// Another process holding the guard past its wait must neither stall release
-// (callers release under a pool's mutex) nor make it give up: a lock left
-// naming a live pool or daemon would block the session until that exits.
+// Callers release under a pool's mutex: release must neither wait nor give up.
 func TestHostLockReleaseOutlastsGuardContention(t *testing.T) {
 	dataDir := t.TempDir()
 	release, err := acquireHostLock(dataDir, lockRaceSession)
@@ -448,9 +419,6 @@ func TestHostLockReleaseOutlastsGuardContention(t *testing.T) {
 	again()
 }
 
-// Every lock this process writes holds its pid. A release that runs after the
-// lock was removed (session cleanup) and taken again here must keep the newer
-// lock.
 func TestHostLockLateReleaseKeepsSamePIDReacquire(t *testing.T) {
 	dataDir := t.TempDir()
 	first, err := acquireHostLock(dataDir, lockRaceSession)

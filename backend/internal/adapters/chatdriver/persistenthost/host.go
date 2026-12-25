@@ -135,15 +135,10 @@ type Descriptor struct {
 	Token                string    `json:"token"`
 	PID                  int       `json:"pid"`
 	StartedAt            time.Time `json:"startedAt"`
-	// ProcessStartedAt is the kernel's creation time for PID, where it can be
-	// read. Pooled sessions write their descriptor long after the pool process
-	// started, so StartedAt can predate that process after the clock steps back.
+	// Kernel start time of PID; unlike StartedAt, clock steps don't move it.
 	ProcessStartedAt time.Time `json:"processStartedAt,omitzero"`
 }
 
-// ownerAlive reports whether the host that published d is still running: its
-// pid is alive and was not reused by a process started since. Descriptors from
-// older hosts carry only StartedAt, a wall-clock time.
 func (d Descriptor) ownerAlive() bool {
 	if !d.ProcessStartedAt.IsZero() {
 		return processalive.AliveAs(d.PID, d.ProcessStartedAt)
@@ -255,30 +250,19 @@ func lockPath(dataDir, sessionID string) (string, error) {
 	return filepath.Join(dir, "host.lock"), nil
 }
 
-// hostGuardWait bounds how long a host waits for another to finish taking or
-// releasing the same session's launch lock, which takes milliseconds.
 const hostGuardWait = 5 * time.Second
 
-// hostLockGenerations numbers this process's acquisitions of each launch lock.
-// Every lock it writes holds the same pid, so a release that runs late (after
-// the lock was removed and taken again here) checks its generation before
-// removing the lock.
+// Per-path acquisition count, so a late release never removes a newer same-pid lock.
 var hostLockGenerations struct {
 	sync.Mutex
 	next    uint64
 	current map[string]uint64
 }
 
-// lockHostGuard serializes taking and releasing sessionID's launch lock. Two
-// hosts can both judge a lock stale; without the guard the slower one removes
-// the replacement the faster one just created, and both start a provider. The
-// guard file lives outside chat-hosts/<session>, which cleanup removes whole,
-// so every contender locks the same file; it is never deleted. Hosts from
-// older versions don't take it.
+// Kept outside chat-hosts/<session>, which cleanup removes whole, and never deleted.
 func lockHostGuard(dataDir, sessionID string, wait time.Duration) (*datadirlock.Lock, error) {
 	lock, err := datadirlock.AcquireNamed(context.Background(), filepath.Join(dataDir, "chat-host-guards"), sessionID+".lock", wait)
 	if err != nil {
-		// Fail closed: without the guard, ownership can't be decided safely.
 		return nil, errors.Errorf("%w: launch guard: %w", ErrHostExists, err)
 	}
 	return lock, nil
@@ -329,8 +313,7 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		_ = os.Remove(path)
 		return nil, err
 	}
-	// Date the lock by this process's kernel start time, which later clock
-	// steps don't move: a pool takes locks long after it started.
+	// The kernel start time, unlike now, doesn't move with clock steps.
 	if started, ok := processalive.StartTime(os.Getpid()); ok {
 		_ = os.Chtimes(path, started, started)
 	}
@@ -342,10 +325,6 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	}
 	hostLockGenerations.current[path] = generation
 	hostLockGenerations.Unlock()
-	// release reports false while another contender holds the guard, and true
-	// once its guarded check ran or the guard failed for good (an unlockable
-	// file system: then the lock stays for dead-owner reclaim). Without the
-	// guard, a host that just reclaimed this lock could lose it to the check.
 	release := func(wait time.Duration) bool {
 		guard, err := lockHostGuard(dataDir, sessionID, wait)
 		if err != nil {
@@ -366,15 +345,11 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		return true
 	}
 	return func() {
-		// Callers release under their own locks (a pool's mutex), so try the
-		// guard once without waiting.
+		// Callers release under their own mutex, so don't wait here.
 		if release(0) {
 			return
 		}
-		// A lock left naming this live process (a pool, the daemon) would block
-		// the session until it exits, so keep trying in the background. Each
-		// attempt waits up to hostGuardWait. If the process exits first, its
-		// lock names a dead pid and is reclaimed.
+		// A lock naming this live process would block the session until it exits.
 		go func() {
 			for !release(hostGuardWait) {
 			}
@@ -382,11 +357,7 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	}, nil
 }
 
-// lockOwnerGone reports whether the host that wrote the launch lock at path has
-// exited. The lock's mtime is its owner's kernel start time (for locks from
-// older hosts, when the owner wrote it), so a live pid whose process started
-// later was reused. Pid and mtime come from one open file, so a replacement
-// lock can't pair one owner's pid with another's time.
+// Pid and mtime come from one open file, so they describe the same lock.
 func lockOwnerGone(path string) bool {
 	f, err := os.Open(path) //nolint:gosec // AO-owned path derived from validated session id.
 	if err != nil {
@@ -517,8 +488,7 @@ func ConnectOrStart(ctx context.Context, cfg Config) (*Transport, error) {
 		}
 		// A failed socket probe is not proof that a provider is dead. Only an OS
 		// process observation permits clearing the descriptor and falling back to
-		// native resume in a new host: the pid has exited, or now belongs to a
-		// process that started after the host published d.
+		// native resume in a new host.
 		if d.ownerAlive() {
 			return nil, errors.Errorf("%w: %w", ErrOwnershipInconclusive, attachErr)
 		}
@@ -635,8 +605,7 @@ func Reconcile(ctx context.Context, dataDir string, keep map[string]struct{}) er
 			if lockErr != nil {
 				continue
 			}
-			// Another host may have started and published since d was read;
-			// delete only a descriptor whose owner is still dead.
+			// A new host may have published since d was read.
 			if current, err := readDescriptor(dataDir, sessionID); err == nil && !current.ownerAlive() {
 				path, _ := descriptorPath(dataDir, sessionID)
 				_ = os.Remove(path)

@@ -47,9 +47,7 @@ func Exited(pid int) bool {
 	return err == nil && status == uint32(windows.WAIT_OBJECT_0)
 }
 
-// startTime is pid's creation time from the system process list. The list
-// covers every process without opening it, so it also dates a service's pid:
-// a normal user can't open one, and a reused pid often belongs to one.
+// The process list also dates pids a normal user can't open, such as services.
 func startTime(pid int) (time.Time, bool) {
 	for size := uint32(256 << 10); ; {
 		buf := make([]byte, size)
