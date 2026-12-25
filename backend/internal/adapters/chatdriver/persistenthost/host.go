@@ -259,6 +259,9 @@ func lockPath(dataDir, sessionID string) (string, error) {
 // releasing the same session's launch lock, which takes milliseconds.
 const hostGuardWait = 5 * time.Second
 
+// hostGuardWaitOverride replaces hostGuardWait in tests when nonzero.
+var hostGuardWaitOverride atomic.Int64
+
 // lockHostGuard serializes taking and releasing sessionID's launch lock. Two
 // hosts can both judge a lock stale; without the guard the slower one removes
 // the replacement the faster one just created, and both start a provider. The
@@ -266,7 +269,11 @@ const hostGuardWait = 5 * time.Second
 // so every contender locks the same file; it is never deleted. Hosts from
 // older versions don't take it.
 func lockHostGuard(dataDir, sessionID string) (*datadirlock.Lock, error) {
-	lock, err := datadirlock.AcquireNamed(context.Background(), filepath.Join(dataDir, "chat-host-guards"), sessionID+".lock", hostGuardWait)
+	wait := hostGuardWait
+	if override := time.Duration(hostGuardWaitOverride.Load()); override > 0 {
+		wait = override
+	}
+	lock, err := datadirlock.AcquireNamed(context.Background(), filepath.Join(dataDir, "chat-host-guards"), sessionID+".lock", wait)
 	if err != nil {
 		// Fail closed: without the guard, ownership can't be decided safely.
 		return nil, errors.Errorf("%w: launch guard: %w", ErrHostExists, err)
@@ -324,13 +331,13 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	if started, ok := processalive.StartTime(os.Getpid()); ok {
 		_ = os.Chtimes(path, started, started)
 	}
-	return func() {
-		// Without the guard, a host that just reclaimed this lock could lose it
-		// to the check below. Leave the lock: once this process exits, it is
-		// reclaimable as dead.
+	// release reports false while another contender holds the guard. Without
+	// the guard, a host that just reclaimed this lock could lose it to the
+	// check below.
+	release := func() bool {
 		guard, err := lockHostGuard(dataDir, sessionID)
 		if err != nil {
-			return
+			return !errors.Is(err, datadirlock.ErrLocked)
 		}
 		defer func() { _ = guard.Release() }()
 		owner, err := os.ReadFile(path) //nolint:gosec // AO-owned path derived from validated session id.
@@ -338,6 +345,19 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		if err == nil && strings.TrimSpace(string(owner)) == strconv.Itoa(os.Getpid()) {
 			_ = os.Remove(path)
 		}
+		return true
+	}
+	return func() {
+		if release() {
+			return
+		}
+		// A lock left naming this live process (a pool, the daemon) would block
+		// the session until it exits, so keep trying without holding up the
+		// caller. Each attempt waits for the guard before giving up.
+		go func() {
+			for !release() {
+			}
+		}()
 	}, nil
 }
 

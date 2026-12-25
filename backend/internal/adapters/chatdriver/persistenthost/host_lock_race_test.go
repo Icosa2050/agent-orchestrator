@@ -355,3 +355,50 @@ func TestHostLockReleaseKeepsAnotherOwnersLock(t *testing.T) {
 		t.Fatalf("lock = %q, want %q", got, other)
 	}
 }
+
+// A release that meets a guard held past its wait still removes the lock
+// once the guard frees: a lock left naming a live pool or daemon would block
+// the session until that process exits.
+func TestHostLockReleaseOutlastsGuardContention(t *testing.T) {
+	const wait = 50 * time.Millisecond
+	hostGuardWaitOverride.Store(int64(wait))
+	defer hostGuardWaitOverride.Store(0)
+	dataDir := t.TempDir()
+	release, err := acquireHostLock(dataDir, lockRaceSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard, err := lockHostGuard(dataDir, lockRaceSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	go func() {
+		release()
+		close(released)
+	}()
+	select {
+	case <-released:
+	case <-time.After(5 * time.Second):
+		t.Fatal("release blocked on a held guard")
+	}
+	path, _ := lockPath(dataDir, lockRaceSession)
+	time.Sleep(3 * wait)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("lock removed without the guard: %v", err)
+	}
+	_ = guard.Release()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("lock still held after the guard freed")
+		}
+	}
+	again, err := acquireHostLock(dataDir, lockRaceSession)
+	if err != nil {
+		t.Fatalf("reacquire after release: %v", err)
+	}
+	again()
+}
