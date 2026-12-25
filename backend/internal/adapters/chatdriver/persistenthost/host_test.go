@@ -1149,8 +1149,12 @@ func testConnectOrStartWaitsForOldControllerToDetach(t *testing.T, clockSetBack 
 	}
 	connected := make(chan *Transport, 1)
 	connectErr := make(chan error, 1)
+	replacementCfg := cfg
+	// Without a launch fallback, judging the live owner dead fails here
+	// instead of starting a second host that the launch lock then refuses.
+	replacementCfg.ReconnectOnly = clockSetBack
 	go func() {
-		transport, err := ConnectOrStart(context.Background(), cfg)
+		transport, err := ConnectOrStart(context.Background(), replacementCfg)
 		if err != nil {
 			connectErr <- err
 			return
