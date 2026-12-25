@@ -1016,7 +1016,108 @@ func TestAcquireHostLockReclaimsDeadOwner(t *testing.T) {
 	release()
 }
 
+// After a reboot the OS can hand a dead host's pid to an unrelated process.
+func TestReusedHostPIDIsNotALiveOwner(t *testing.T) {
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		t.Skip("process start times are only read on Windows and macOS")
+	}
+	selfStart, ok := processalive.StartTime(os.Getpid())
+	if !ok {
+		t.Fatal("no start time for the test process")
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	_ = listener.Close()
+	// The test process holds the pid; record times before its start mean reuse.
+	for _, tc := range []struct {
+		name         string
+		startedAt    time.Time // descriptor wall-clock time
+		ownerStarted time.Time // descriptor processStartedAt
+		lockTime     time.Time // lock mtime
+		connectErr   error
+		lockErr      error
+	}{
+		{"legacy-reused", time.Now().Add(-time.Hour), time.Time{}, time.Now().Add(-time.Hour), ErrNotRunning, nil},
+		{"legacy-live", time.Now(), time.Time{}, time.Now(), ErrOwnershipInconclusive, ErrHostExists},
+		{"reused", time.Now(), selfStart.Add(-time.Hour), selfStart.Add(-time.Hour), ErrNotRunning, nil},
+		{"live-after-clock-step", selfStart.Add(-time.Hour), selfStart, selfStart, ErrOwnershipInconclusive, ErrHostExists},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			if err := writeDescriptor(dataDir, Descriptor{
+				Version: ProtocolVersion, SessionID: tc.name, Address: address, Token: "test",
+				PID: os.Getpid(), StartedAt: tc.startedAt, ProcessStartedAt: tc.ownerStarted,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cfg := Config{SessionID: tc.name, DataDir: dataDir, Workdir: t.TempDir(), ReconnectOnly: true}
+			if _, err := ConnectOrStart(context.Background(), cfg); !errors.Is(err, tc.connectErr) {
+				t.Fatalf("connect = %v, want %v", err, tc.connectErr)
+			}
+
+			path, err := lockPath(dataDir, tc.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, tc.lockTime, tc.lockTime); err != nil {
+				t.Fatal(err)
+			}
+			release, err := acquireHostLock(dataDir, tc.name)
+			if !errors.Is(err, tc.lockErr) {
+				t.Fatalf("acquire lock = %v, want %v", err, tc.lockErr)
+			}
+			if release != nil {
+				release()
+			}
+		})
+	}
+
+	t.Run("lock-dated-by-start", func(t *testing.T) {
+		dataDir := t.TempDir()
+		release, err := acquireHostLock(dataDir, "dated")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		path, _ := lockPath(dataDir, "dated")
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := info.ModTime().Sub(selfStart).Abs(); diff > time.Millisecond {
+			t.Fatalf("lock mtime %v, want owner start %v", info.ModTime(), selfStart)
+		}
+		owner, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(owner), strconv.Itoa(os.Getpid())+"\n"; got != want {
+			t.Fatalf("lock content %q, want %q", got, want)
+		}
+		if _, err := acquireHostLock(dataDir, "dated"); !errors.Is(err, ErrHostExists) {
+			t.Fatalf("second acquire = %v, want ErrHostExists", err)
+		}
+	})
+}
+
 func TestConnectOrStartWaitsForOldControllerToDetach(t *testing.T) {
+	t.Run("current", func(t *testing.T) { testConnectOrStartWaitsForOldControllerToDetach(t, false) })
+	// The descriptor's wall-clock time now predates the host's process start.
+	t.Run("clock-set-back", func(t *testing.T) {
+		if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+			t.Skip("process start times are only read on Windows and macOS")
+		}
+		testConnectOrStartWaitsForOldControllerToDetach(t, true)
+	})
+}
+
+func testConnectOrStartWaitsForOldControllerToDetach(t *testing.T, clockSetBack bool) {
 	dataDir := t.TempDir()
 	cfg := Config{SessionID: "overlap", DataDir: dataDir, Workdir: t.TempDir(),
 		Env:  append(os.Environ(), "AO_CHAT_HOST_PROVIDER_HELPER=1"),
@@ -1024,14 +1125,26 @@ func TestConnectOrStartWaitsForOldControllerToDetach(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Run(context.Background(), cfg) }()
 	d := awaitDescriptor(t, dataDir, cfg.SessionID)
+	if clockSetBack {
+		if d.ProcessStartedAt.IsZero() {
+			t.Fatal("host descriptor has no process start time")
+		}
+		d.StartedAt = d.ProcessStartedAt.Add(-time.Hour)
+		if err := writeDescriptor(dataDir, d); err != nil {
+			t.Fatal(err)
+		}
+	}
 	old, err := attach(context.Background(), d, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	connected := make(chan *Transport, 1)
 	connectErr := make(chan error, 1)
+	replacementCfg := cfg
+	// Without a launch fallback, a live owner judged dead fails here.
+	replacementCfg.ReconnectOnly = clockSetBack
 	go func() {
-		transport, err := ConnectOrStart(context.Background(), cfg)
+		transport, err := ConnectOrStart(context.Background(), replacementCfg)
 		if err != nil {
 			connectErr <- err
 			return

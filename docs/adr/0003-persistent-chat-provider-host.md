@@ -56,7 +56,15 @@ Codex app-server uses the original raw protocol profile:
 - Startup orphan reconciliation only destroys a compatible host when durable
   state proves its Chat session is terminated, absent, or no longer Chat. An unreadable
   store, incompatible descriptor, live PID with an unreachable endpoint, or
-  failed auth is preserved rather than treated as death.
+  failed auth is preserved rather than treated as death. On Windows and macOS,
+  the descriptor records the host process's kernel start time and the launch
+  lock carries it as its modification time (older records: when they were
+  written). A PID whose process started at a different time was reused by
+  another process, so that host counts as dead. Taking, reclaiming and
+  releasing a launch lock run under a per-session OS file lock
+  (`chat-host-guards/<session>.lock`, never deleted), so two hosts that
+  both judge a lock stale can't both claim it; hosts from older versions
+  don't take that guard.
 - Branch activation first fences an idle source controller, then explicitly
   terminates its host before opening the replacement. If replacement fails, AO
   restores the source branch through native resume. This keeps one provider

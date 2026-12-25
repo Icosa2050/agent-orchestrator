@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/datadirlock"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	aoprocess "github.com/aoagents/agent-orchestrator/backend/internal/process"
 	"github.com/aoagents/agent-orchestrator/backend/internal/processalive"
@@ -134,6 +135,15 @@ type Descriptor struct {
 	Token                string    `json:"token"`
 	PID                  int       `json:"pid"`
 	StartedAt            time.Time `json:"startedAt"`
+	// Kernel start time of PID; unlike StartedAt, clock steps don't move it.
+	ProcessStartedAt time.Time `json:"processStartedAt,omitzero"`
+}
+
+func (d Descriptor) ownerAlive() bool {
+	if !d.ProcessStartedAt.IsZero() {
+		return processalive.AliveAs(d.PID, d.ProcessStartedAt)
+	}
+	return processalive.AliveSince(d.PID, d.StartedAt)
 }
 
 // Config identifies one provider process and its AO session ownership.
@@ -240,6 +250,24 @@ func lockPath(dataDir, sessionID string) (string, error) {
 	return filepath.Join(dir, "host.lock"), nil
 }
 
+const hostGuardWait = 5 * time.Second
+
+// Per-path acquisition count, so a late release never removes a newer same-pid lock.
+var hostLockGenerations struct {
+	sync.Mutex
+	next    uint64
+	current map[string]uint64
+}
+
+// Kept outside chat-hosts/<session>, which cleanup removes whole, and never deleted.
+func lockHostGuard(dataDir, sessionID string, wait time.Duration) (*datadirlock.Lock, error) {
+	lock, err := datadirlock.AcquireNamed(context.Background(), filepath.Join(dataDir, "chat-host-guards"), sessionID+".lock", wait)
+	if err != nil {
+		return nil, errors.Errorf("%w: launch guard: %w", ErrHostExists, err)
+	}
+	return lock, nil
+}
+
 func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	dir, err := hostDir(dataDir, sessionID)
 	if err != nil {
@@ -251,12 +279,15 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // Directories need execute permission; access is owner-only.
 		return nil, err
 	}
+	guard, err := lockHostGuard(dataDir, sessionID, hostGuardWait)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = guard.Release() }()
 	path, _ := lockPath(dataDir, sessionID)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // AO-owned capability directory.
 	if errors.Is(err, os.ErrExist) {
-		owner, readErr := os.ReadFile(path) //nolint:gosec // AO-owned path derived from validated session id.
-		pid, parseErr := strconv.Atoi(strings.TrimSpace(string(owner)))
-		if readErr != nil || parseErr != nil || pid <= 0 || processalive.Alive(pid) {
+		if !lockOwnerGone(path) {
 			return nil, ErrHostExists
 		}
 		// A host can die after atomically creating its launch lock but before it
@@ -282,13 +313,70 @@ func acquireHostLock(dataDir, sessionID string) (func(), error) {
 		_ = os.Remove(path)
 		return nil, err
 	}
-	return func() {
+	// The kernel start time, unlike now, doesn't move with clock steps.
+	if started, ok := processalive.StartTime(os.Getpid()); ok {
+		_ = os.Chtimes(path, started, started)
+	}
+	hostLockGenerations.Lock()
+	hostLockGenerations.next++
+	generation := hostLockGenerations.next
+	if hostLockGenerations.current == nil {
+		hostLockGenerations.current = make(map[string]uint64)
+	}
+	hostLockGenerations.current[path] = generation
+	hostLockGenerations.Unlock()
+	release := func(wait time.Duration) bool {
+		guard, err := lockHostGuard(dataDir, sessionID, wait)
+		if err != nil {
+			return !errors.Is(err, datadirlock.ErrLocked)
+		}
+		defer func() { _ = guard.Release() }()
+		hostLockGenerations.Lock()
+		defer hostLockGenerations.Unlock()
+		if hostLockGenerations.current[path] != generation {
+			return true // a newer acquisition in this process owns the lock
+		}
+		delete(hostLockGenerations.current, path)
 		owner, err := os.ReadFile(path) //nolint:gosec // AO-owned path derived from validated session id.
 		// Another host may own the lock by now if the directory was deleted.
 		if err == nil && strings.TrimSpace(string(owner)) == strconv.Itoa(os.Getpid()) {
 			_ = os.Remove(path)
 		}
+		return true
+	}
+	return func() {
+		// Callers release under their own mutex, so don't wait here.
+		if release(0) {
+			return
+		}
+		// A lock naming this live process would block the session until it exits.
+		go func() {
+			for {
+				if release(hostGuardWait) {
+					return
+				}
+			}
+		}()
 	}, nil
+}
+
+// Pid and mtime come from one open file, so they describe the same lock.
+func lockOwnerGone(path string) bool {
+	f, err := os.Open(path) //nolint:gosec // AO-owned path derived from validated session id.
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	owner, err := io.ReadAll(f)
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(owner)))
+	return err == nil && pid > 0 && !processalive.AliveSince(pid, info.ModTime())
 }
 
 func readDescriptorOnce(dataDir, sessionID string) (Descriptor, error) {
@@ -369,7 +457,7 @@ func validateDescriptor(cfg Config, d Descriptor) error {
 // current AO executable. Failed/incompatible probes never terminate that host.
 func ConnectOrStart(ctx context.Context, cfg Config) (*Transport, error) {
 	if d, err := readDescriptor(cfg.DataDir, cfg.SessionID); err == nil {
-		if err := validateDescriptor(cfg, d); err != nil && processalive.Alive(d.PID) {
+		if err := validateDescriptor(cfg, d); err != nil && d.ownerAlive() {
 			return nil, err
 		}
 		transport, attachErr := attachSession(ctx, d, true, cfg.newSession)
@@ -384,7 +472,7 @@ func ConnectOrStart(ctx context.Context, cfg Config) (*Transport, error) {
 			// before the old controller has detached. Wait for exclusive ownership;
 			// never turn that overlap into a competing provider process.
 			deadline := time.Now().Add(startupTimeout)
-			for time.Now().Before(deadline) && processalive.Alive(d.PID) {
+			for time.Now().Before(deadline) && d.ownerAlive() {
 				timer := time.NewTimer(20 * time.Millisecond)
 				select {
 				case <-ctx.Done():
@@ -404,7 +492,7 @@ func ConnectOrStart(ctx context.Context, cfg Config) (*Transport, error) {
 		// A failed socket probe is not proof that a provider is dead. Only an OS
 		// process observation permits clearing the descriptor and falling back to
 		// native resume in a new host.
-		if processalive.Alive(d.PID) {
+		if d.ownerAlive() {
 			return nil, errors.Errorf("%w: %w", ErrOwnershipInconclusive, attachErr)
 		}
 		// Do not remove stale ownership files here. Another starter may have
@@ -469,7 +557,7 @@ func ConnectOrStart(ctx context.Context, cfg Config) (*Transport, error) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if d, readErr := readDescriptor(cfg.DataDir, cfg.SessionID); readErr == nil && processalive.Alive(d.PID) {
+	if d, readErr := readDescriptor(cfg.DataDir, cfg.SessionID); readErr == nil && d.ownerAlive() {
 		return nil, errors.Errorf("%w: %w", ErrOwnershipInconclusive, lastErr)
 	}
 	return nil, hostStartError{err: errors.Errorf("start chat host: %w", lastErr)}
@@ -512,7 +600,7 @@ func Reconcile(ctx context.Context, dataDir string, keep map[string]struct{}) er
 		if d.Version != ProtocolVersion {
 			continue
 		}
-		if !processalive.Alive(d.PID) {
+		if !d.ownerAlive() {
 			// Claim the launch lock before cleaning a dead descriptor. If a new host
 			// already owns it, preserve its descriptor instead of deleting ownership
 			// state observed by a stale reconciler.
@@ -520,8 +608,11 @@ func Reconcile(ctx context.Context, dataDir string, keep map[string]struct{}) er
 			if lockErr != nil {
 				continue
 			}
-			path, _ := descriptorPath(dataDir, sessionID)
-			_ = os.Remove(path)
+			// A new host may have published since d was read.
+			if current, err := readDescriptor(dataDir, sessionID); err == nil && !current.ownerAlive() {
+				path, _ := descriptorPath(dataDir, sessionID)
+				_ = os.Remove(path)
+			}
 			release()
 			continue
 		}
@@ -600,7 +691,7 @@ func bindConnToContext(ctx context.Context, conn net.Conn) func(error) error {
 // exited host reports false; nothing is ever started or stopped here.
 func HostPID(dataDir, sessionID string) (int, bool) {
 	d, err := readDescriptor(dataDir, sessionID)
-	if err != nil || d.PID <= 0 || !processalive.Alive(d.PID) {
+	if err != nil || d.PID <= 0 || !d.ownerAlive() {
 		return 0, false
 	}
 	return d.PID, true
@@ -666,7 +757,7 @@ func shutdown(ctx context.Context, dataDir, sessionID string, quick bool) error 
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(handshakeCtx, "tcp", d.Address)
 	if err != nil {
-		if !processalive.Alive(d.PID) {
+		if !d.ownerAlive() {
 			return nil
 		}
 		return err
@@ -781,6 +872,7 @@ func Run(ctx context.Context, cfg Config) error {
 		OwnershipFingerprint: cfg.OwnershipFingerprint,
 		Address:              listener.Addr().String(), Token: token, PID: os.Getpid(), StartedAt: time.Now().UTC(),
 	}
+	d.ProcessStartedAt, _ = processalive.StartTime(d.PID)
 	if err := writeDescriptor(cfg.DataDir, d); err != nil {
 		_ = killProviderProcess(context.WithoutCancel(ctx), child)
 		return errors.WithStack(err)

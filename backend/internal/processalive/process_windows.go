@@ -6,6 +6,8 @@ package processalive
 
 import (
 	"errors"
+	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -43,4 +45,30 @@ func Exited(pid int) bool {
 	defer windows.CloseHandle(handle)
 	status, err := windows.WaitForSingleObject(handle, 0)
 	return err == nil && status == uint32(windows.WAIT_OBJECT_0)
+}
+
+// The process list also dates pids a normal user can't open, such as services.
+func startTime(pid int) (time.Time, bool) {
+	for size := uint32(256 << 10); ; {
+		buf := make([]byte, size)
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buf[0]), size, &size)
+		if errors.Is(err, windows.STATUS_INFO_LENGTH_MISMATCH) {
+			size += 64 << 10 // room for processes started since the size was read
+			continue
+		}
+		if err != nil {
+			return time.Time{}, false
+		}
+		for offset := uint32(0); ; {
+			entry := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&buf[offset]))
+			if entry.UniqueProcessID == uintptr(pid) {
+				created := windows.Filetime{LowDateTime: uint32(entry.CreateTime), HighDateTime: uint32(entry.CreateTime >> 32)}
+				return time.Unix(0, created.Nanoseconds()), true
+			}
+			if entry.NextEntryOffset == 0 {
+				return time.Time{}, false
+			}
+			offset += entry.NextEntryOffset
+		}
+	}
 }

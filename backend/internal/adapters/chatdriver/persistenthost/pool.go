@@ -156,7 +156,7 @@ func (p *providerPool) session(req hello) (*host, error) {
 		unlock()
 		return nil, err
 	}
-	d := Descriptor{Version: ProtocolVersion, SessionID: id, Token: token, Address: p.desc.Address, PID: p.desc.PID, StartedAt: time.Now().UTC()}
+	d := Descriptor{Version: ProtocolVersion, SessionID: id, Token: token, Address: p.desc.Address, PID: p.desc.PID, StartedAt: time.Now().UTC(), ProcessStartedAt: p.desc.ProcessStartedAt}
 	if p.claude != nil {
 		d.Protocol = ProtocolACP
 		d.OwnershipFingerprint = req.NewSession.Fingerprint
