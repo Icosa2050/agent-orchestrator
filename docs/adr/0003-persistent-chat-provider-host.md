@@ -57,9 +57,10 @@ Codex app-server uses the original raw protocol profile:
   state proves its Chat session is terminated, absent, or no longer Chat. An unreadable
   store, incompatible descriptor, live PID with an unreachable endpoint, or
   failed auth is preserved rather than treated as death. On Windows and macOS,
-  the descriptor and launch lock record the host process's kernel start time
-  (older records: when they were written); a PID whose process started later
-  was reused by another process, so that host counts as dead.
+  the descriptor records the host process's kernel start time and the launch
+  lock carries it as its modification time (older records: when they were
+  written). A PID whose process started at a different time was reused by
+  another process, so that host counts as dead.
 - Branch activation first fences an idle source controller, then explicitly
   terminates its host before opening the replacement. If replacement fails, AO
   restores the source branch through native resume. This keeps one provider

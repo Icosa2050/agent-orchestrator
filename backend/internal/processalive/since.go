@@ -28,3 +28,14 @@ func StartTime(pid int) (time.Time, bool) {
 	}
 	return startTime(pid)
 }
+
+// AliveAs reports whether pid is alive and is still the process whose
+// StartTime was started. A different start time means the pid was reused.
+// Where the start time can't be read now, this is Alive.
+func AliveAs(pid int, started time.Time) bool {
+	if !Alive(pid) {
+		return false
+	}
+	now, ok := startTime(pid)
+	return !ok || started.IsZero() || now.Equal(started)
+}
