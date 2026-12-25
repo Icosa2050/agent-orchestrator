@@ -297,12 +297,10 @@ func TestConcurrentHostLockReclaimInOneProcess(t *testing.T) {
 	dataDir := t.TempDir()
 	writeStaleLock(t, dataDir, nonexistentPID, time.Now())
 	const n = 8
-	var (
-		start, hold = make(chan struct{}), make(chan struct{})
-		mu          sync.Mutex
-		owners      int
-		wg          sync.WaitGroup
-	)
+	start, hold := make(chan struct{}), make(chan struct{})
+	var wg sync.WaitGroup
+	// Winners hold their lock until every result is counted, so two winners
+	// can't hide behind a release.
 	errs := make(chan error, n)
 	for range n {
 		wg.Go(func() {
@@ -310,27 +308,26 @@ func TestConcurrentHostLockReclaimInOneProcess(t *testing.T) {
 			release, err := acquireHostLock(dataDir, lockRaceSession)
 			errs <- err
 			if err == nil {
-				mu.Lock()
-				owners++
-				mu.Unlock()
 				<-hold
 				release()
 			}
 		})
 	}
 	close(start)
+	owners := 0
 	for range n {
-		if err := <-errs; err != nil && !errors.Is(err, ErrHostExists) {
+		switch err := <-errs; {
+		case err == nil:
+			owners++
+		case !errors.Is(err, ErrHostExists):
+			close(hold)
 			t.Fatal(err)
 		}
 	}
-	mu.Lock()
-	got := owners
-	mu.Unlock()
 	close(hold)
 	wg.Wait()
-	if got != 1 {
-		t.Fatalf("%d owners in one process, want 1", got)
+	if owners != 1 {
+		t.Fatalf("%d owners in one process, want 1", owners)
 	}
 }
 
