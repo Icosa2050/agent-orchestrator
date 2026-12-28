@@ -238,7 +238,7 @@ describe("native WorkOS authentication", () => {
 
   it("signs out only the named account, keeping one signed in since", async () => {
     await beginCloudSignIn(dataDir);
-    const account = (await handleCloudDeepLink("ao-app://callback?code=code_123&state=state_123", dataDir))?.account;
+    const account = (await handleCloudDeepLink("icosa-orchestrator://callback?code=code_123&state=state_123", dataDir))?.account;
     if (!account) throw new Error("expected a signed-in account");
 
     await expect(signOutCloud(dataDir, "user_other")).resolves.toBe(false);
@@ -249,7 +249,7 @@ describe("native WorkOS authentication", () => {
 
   it("keeps a sign-in it cannot check when signing out one account", async () => {
     await beginCloudSignIn(dataDir);
-    const account = (await handleCloudDeepLink("ao-app://callback?code=code_123&state=state_123", dataDir))?.account;
+    const account = (await handleCloudDeepLink("icosa-orchestrator://callback?code=code_123&state=state_123", dataDir))?.account;
     if (!account) throw new Error("expected a signed-in account");
 
     mocks.storeReadFailures = ["EACCES"];

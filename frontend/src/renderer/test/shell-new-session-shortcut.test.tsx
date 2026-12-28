@@ -2373,17 +2373,14 @@ describe("shell session deep links", () => {
 		expect(useUiStore.getState().globalToast).toBeNull();
 	});
 
-	it("asks someone signed out of Cloud to sign in before a plain link can open", async () => {
+	it("fork: never asks for a Cloud sign-in before a plain link opens; it reports the project unavailable", async () => {
 		shellMocks.state.cloudEnabled = true;
 		shellMocks.state.cloudSessionStatus = "unauthenticated";
 		await renderShellWithReadyDaemon();
 		emitSessionDeepLink("ao-app://projects/proj-private");
-		const dialog = await screen.findByRole("dialog", { name: "Sign in to open this project" });
-		await userEvent.click(within(dialog).getByRole("button", { name: "Sign in" }));
-		expect(shellMocks.cloudSignIn).toHaveBeenCalled();
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		emitSessionDeepLink("ao-app://sessions/proj-cloud/sess-gone");
-		expect(await screen.findByRole("dialog", { name: "Sign in to open this session" })).toBeInTheDocument();
+		await waitFor(() => expect(useUiStore.getState().globalToast?.title).toContain("Couldn't open this project"));
+		expect(screen.queryByRole("dialog", { name: "Sign in to open this project" })).toBeNull();
+		expect(shellMocks.cloudSignIn).not.toHaveBeenCalled();
 		expect(shellMocks.navigate).not.toHaveBeenCalled();
 	});
 

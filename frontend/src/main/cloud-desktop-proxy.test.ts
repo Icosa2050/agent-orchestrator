@@ -6,6 +6,8 @@ import { WebSocket, WebSocketServer } from "ws";
 
 const mockToken = vi.fn<() => Promise<string | null>>();
 
+vi.mock("../shared/fork-identity", () => ({ LOCAL_DISTRIBUTION: false }));
+vi.mock("./local-distribution-ipc", () => ({ localDistributionIpc: (ipc: unknown) => ipc }));
 vi.mock("./cloud-auth", () => ({
 	getCloudAccessToken: () => mockToken(),
 }));
