@@ -64,7 +64,7 @@ src/main/session-deep-link.test.ts 31
 src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
 src/shared/fork-permissions.test.ts 2
 src/renderer/stores/fork-harness-auto-update.test.ts 5
-src/renderer/components/ProjectClickOrchestratorNotice.test.tsx 1 fork: stays closed while Archive on merge is off, the fork default
+src/renderer/components/ArchiveOnMergeNotice.test.tsx 1 fork: stays closed while Archive on merge is off, the fork default
 src/main/remotes-main.test.ts 1 maps a list of preview addresses in one call with one account check, in order
 src/main/fork-move-disabled.test.ts 2
 src/renderer/hooks/fork-move-disabled-targets.test.tsx 2

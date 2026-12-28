@@ -5168,6 +5168,7 @@ describe("agent browser runtime", () => {
 		expect(openSessionLink).not.toHaveBeenCalled();
 	});
 
+	// Fork: scheme seam (FORK.md, M7): session links open as icosa-orchestrator://.
 	it("routes ao:// session links from anchor clicks, redirects, and window.open buttons while keeping HTTP(S) and rejecting invalid custom URLs", async () => {
 		const openSessionLink = vi.fn();
 		const { emit, invoke, sent, views } = setupTabHost(undefined, false, undefined, undefined, undefined, { openSessionLink });
@@ -5183,21 +5184,21 @@ describe("agent browser runtime", () => {
 		const anchorPrevent = vi.fn();
 		willNavigate({ preventDefault: anchorPrevent }, "ao://sessions/proj-1/sess-2");
 		expect(anchorPrevent).toHaveBeenCalledOnce();
-		expect(openSessionLink.mock.calls).toEqual([["ao-app://sessions/proj-1/sess-2"]]);
+		expect(openSessionLink.mock.calls).toEqual([["icosa-orchestrator://sessions/proj-1/sess-2"]]);
 
 		const redirectPrevent = vi.fn();
 		willRedirect({ preventDefault: redirectPrevent }, "AO://Sessions/proj-1/sess-3/");
 		expect(redirectPrevent).toHaveBeenCalledOnce();
 		expect(openSessionLink.mock.calls).toEqual([
-			["ao-app://sessions/proj-1/sess-2"],
-			["ao-app://sessions/proj-1/sess-3"],
+			["icosa-orchestrator://sessions/proj-1/sess-2"],
+			["icosa-orchestrator://sessions/proj-1/sess-3"],
 		]);
 
 		expect(view.webContents.openWindow("ao://sessions/proj-1/sess-4")).toBeNull();
 		expect(openSessionLink.mock.calls).toEqual([
-			["ao-app://sessions/proj-1/sess-2"],
-			["ao-app://sessions/proj-1/sess-3"],
-			["ao-app://sessions/proj-1/sess-4"],
+			["icosa-orchestrator://sessions/proj-1/sess-2"],
+			["icosa-orchestrator://sessions/proj-1/sess-3"],
+			["icosa-orchestrator://sessions/proj-1/sess-4"],
 		]);
 		expect(navErrors()).toEqual([]);
 

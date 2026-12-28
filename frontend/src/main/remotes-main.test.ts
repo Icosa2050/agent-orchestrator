@@ -818,8 +818,9 @@ describe("registerRemotesIpc", () => {
 		await writeFile(file, JSON.stringify({ remotes: [unowned] }));
 		listed = [{ hostId: "h_workbox", label: "workbox", url, token: "b".repeat(64) }];
 		switchTo = "other-account";
-		await ipc.invoke("remotes:rename", url, "Office");
-		expect(puts).toHaveLength(2);
+		// Fork (#14): a manual pairing is renamed on this computer only, never on the account.
+		await expect(ipc.invoke("remotes:rename", url, "Office")).resolves.toBe(false);
+		expect(puts).toHaveLength(1);
 		expect(JSON.parse(await readFile(file, "utf8")).remotes).toEqual([unowned]);
 	});
 
