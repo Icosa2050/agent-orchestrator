@@ -331,6 +331,10 @@ linters:
       - path: ^internal/cli/[^/]+\.go$
         text: "backend/internal/storage/sqlite' .*layering:"
         linters: [depguard]
+      # Fork: report and retention seams (FORK.md) read the SQLite store directly.
+      - path: ^internal/(forkretention|forkusage/reportext)/[^/]+\.go$
+        text: "backend/internal/storage/sqlite/store' .*layering:"
+        linters: [depguard]
       - path: ^internal/httpd/controllers/[^/]+\.go$
         text: "backend/internal/session_manager' .*layering:"
         linters: [depguard]
