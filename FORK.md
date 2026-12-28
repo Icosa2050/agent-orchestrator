@@ -1016,3 +1016,37 @@ retired bots, ACP 0.118, notifications revamp). Upstream commits after
   not taken.
 - Guard: `upstream-guard.sh` counts `Fork: approval seam` and
   `Fork: permission seam` markers.
+
+## Sync 2026-12-28 additions
+
+Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
+41 conflicts). Upstream commits after it, including the CLI `--host` clash
+(#12706), wait for pass 2.
+
+- **Agent updates never fan out (upstream #11562).** Upstream can push an
+  agent update started here to every connected remote host. The fork keeps
+  `FORK_HARNESS_UPDATE_FANOUT = false` (`shared/fork-harness-updates.ts`):
+  `syncHarnessUpdateToHosts` returns before contacting a host
+  (`Fork: update seam`) and Settings → Remote hosts shows no switch for it.
+  `fork-harness-auto-update.test.ts` (protected, 5). Upstream's fan-out tests
+  run with the seam mocked on.
+- **Telemetry.** The daemon denies every failure-alert event
+  (`failuretelemetry.Keys`, #12142), including ones a later sync adds there,
+  and strips `orchestrator_mode` (#12537) from every payload
+  (`forkDeniedPayloadKey`). The renderer denies `ao.orchestrators.mode_changed`
+  and strips `orchestrator_mode` from the heartbeat and session-state rollup.
+  `TestForkDeniedEventsNeverExported`, `TestForkDeniedPayloadKeysStripped`,
+  `fork-telemetry-deny.test.ts`.
+- **Cloud spawns (upstream #12207)** are refused on the LAN listener, even for
+  a paired device (`lan_listener.go`, `Fork: auth seam`).
+  `TestForkLANRefusesCloudSpawns` (protected). On loopback the route is a
+  session start tagged with a Cloud origin; the desktop relay that would call
+  it needs a Cloud sign-in and stays inert.
+- **Orchestrator shell.** The ao command list moved to
+  `adapters/chatdriver/localshell/ao.go`; `cloud` and `hosts` stay out of it.
+- **Packaging.** Upstream's tmux removal also deleted most of
+  `forge.config.test.ts`; the fork keeps its signing, Icosa label, scheme and
+  postMake tests, without the tmux cases, and takes upstream's node:sqlite
+  "packaged Vite bundle" test. The Icosa build still ships no `Assets.car`.
+- `ProjectClickOrchestratorNotice.test.tsx`'s keep-closed check uses the
+  renamed "Workers now archive on merge" dialog, so it cannot pass vacuously.

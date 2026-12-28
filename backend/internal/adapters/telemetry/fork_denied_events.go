@@ -1,6 +1,9 @@
 package telemetry
 
-import "github.com/aoagents/agent-orchestrator/backend/internal/telemetrymeta"
+import (
+	"github.com/aoagents/agent-orchestrator/backend/internal/observe/failuretelemetry"
+	"github.com/aoagents/agent-orchestrator/backend/internal/telemetrymeta"
+)
 
 // Fork: telemetry seam (FORK.md, "Telemetry events the fork never sends").
 // Events upstream added after the fork's consent rules were settled that the
@@ -24,7 +27,23 @@ var forkDeniedEvents = map[string]struct{}{
 	telemetrymeta.AgentSwitchQueuedEvent:    {},
 }
 
+// forkDeniedPayloadKeys are properties upstream added to events the fork still
+// sends; they are dropped from every payload. #12537: the V1/V2 mode.
+var forkDeniedPayloadKeys = map[string]struct{}{
+	"orchestrator_mode": {},
+}
+
+// forkDeniedEvent also covers every failure-alert event (#12142,
+// failuretelemetry.Keys), including ones a later sync adds there.
 func forkDeniedEvent(name string) bool {
-	_, denied := forkDeniedEvents[name]
+	if _, denied := forkDeniedEvents[name]; denied {
+		return true
+	}
+	_, failure := failuretelemetry.Keys[name]
+	return failure
+}
+
+func forkDeniedPayloadKey(key string) bool {
+	_, denied := forkDeniedPayloadKeys[key]
 	return denied
 }

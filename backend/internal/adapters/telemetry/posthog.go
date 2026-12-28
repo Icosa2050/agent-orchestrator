@@ -1110,7 +1110,7 @@ func sanitizeRemotePayload(name string, payload map[string]any) map[string]any {
 	sanitized := make(map[string]any, len(allowed))
 	for key := range allowed {
 		value, ok := payload[key]
-		if !ok {
+		if !ok || forkDeniedPayloadKey(key) { // Fork: telemetry seam (FORK.md).
 			continue
 		}
 		if (name == "ao.artifacts.registered" || name == "ao.artifacts.register_failed") && !validArtifactValue(key, value) {

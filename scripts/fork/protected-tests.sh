@@ -105,6 +105,7 @@ backend_tests='
 ./internal/cli ^TestForkFleetWrite 3
 ./internal/adapters/telemetry (OptOut|TestFork) 5
 ./internal/adapters/telemetry ^TestForkDeniedEventsNeverExported$ 1
+./internal/adapters/telemetry ^TestForkDeniedPayloadKeysStripped$ 1
 ./internal/adapters/telemetry/policyauthority . 4
 ./internal/forkusage/pricebook . 25
 ./internal/daemon ^(TestForkDefaultOutboundHosts|TestForkPriceCheckSwitchOff|TestForkProviderUsageOffByDefault)$ 3
@@ -127,6 +128,7 @@ backend_tests='
 ./internal/session_manager ^TestForkNewWorkersFollowTheArchiveOnMergeSwitch$ 1
 ./internal/integration ^TestForkArchiveOnMergeSwitchAgainstRealGit$ 1
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
+./internal/httpd ^TestForkLANRefusesCloudSpawns$ 1
 ./internal/cli ^TestForkUpdate 2
 ./internal/httpd ^TestForkMoveDisabled 3
 ./internal/cli ^TestForkMoveDisabled 2

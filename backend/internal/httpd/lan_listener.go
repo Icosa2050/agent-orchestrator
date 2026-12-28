@@ -115,6 +115,9 @@ var lanControlBlockedPrefixes = []string{
 	"/mcp/s",
 	"/mcp/side",
 	"/api/v1/connectors/import",
+	// Fork: auth seam (FORK.md, sync 2026-12-28). Upstream #12207 lets Cloud agents
+	// start sessions here; the fork has no Cloud, so no LAN caller may.
+	"/api/v1/cloud-spawns",
 }
 
 // lanControlBlock returns 404 for any request whose path is, or is nested
