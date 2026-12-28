@@ -1106,3 +1106,11 @@ Pass 2 merges upstream `1361e9ec35..c0721ebf09` (293 commits, 38 conflicts).
 - `send --attach` refuses a file behind a symlinked folder (upstream
   `openFile`), which on macOS includes `$TMPDIR` and `/tmp`. Upstream code is
   unchanged; its test uses a resolved temp folder.
+- **Design lint is blocking (upstream `24ef955`).** Fork-only files that were
+  on fork main while the lint was warn-only (the fleet Limits table and limit
+  history, the approval-gate UI, `UsageView.tsx`, `CloudUsageLimits.tsx`) are
+  in `design-lint-baseline.json` at their counts, through upstream's
+  `--rebaseline` rule for code that predates the blocking lint. The counts can
+  only go down from here.
+- Upstream removed the project-click notice (#13066); its protected
+  keep-closed check moved to `ArchiveOnMergeNotice.test.tsx`.
