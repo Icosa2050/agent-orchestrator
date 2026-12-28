@@ -1050,3 +1050,14 @@ Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
   "packaged Vite bundle" test. The Icosa build still ships no `Assets.car`.
 - `ProjectClickOrchestratorNotice.test.tsx`'s keep-closed check uses the
   renamed "Workers now archive on merge" dialog, so it cannot pass vacuously.
+- **Prompts.** The V2 orchestrator prompt (`pkg/orchestratorv2/prompt.md`) drops
+  the `ao cloud advise` step for local orchestrators;
+  `TestForkPromptHasNoCloudSection` and the adapted
+  `TestCloudPromptNamesOnlyWhatCloudHas` check it.
+- **Upstream tests adapted.** `TestSessionDelete_DeleteArtifactsOnAnotherMachine`
+  is removed (`--host` is read-only); the review `--host` test accepts the
+  fork refusal; the lifetime-sessions telemetry test uses a consented sink;
+  Cloud sign-out tests use the fork callback scheme; a signed-out project link
+  reports the project unavailable, never a Cloud sign-in. Perplexity's
+  stop-commands tests skip where the OS hides other processes' environments
+  (macOS 27): there the feature cannot find its commands (upstream issue).
