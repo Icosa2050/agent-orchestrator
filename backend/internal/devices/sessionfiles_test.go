@@ -179,6 +179,11 @@ func TestDeleteSessionFilesKeepsCodeAndUntrackedWork(t *testing.T) {
 	mkfile(t, lab.app("node_modules", "patched", "index.js"), "mine")
 	runGit(t, lab.worktree, "add", ".gitignore", "packages/mobile/ios/Podfile")
 	runGit(t, lab.worktree, "add", "-f", "packages/mobile/node_modules/patched/index.js")
+	magic := filepath.Join(lab.worktree, ":(literal)app", "Pods", "Mine.swift")
+	if runtime.GOOS != "windows" {
+		mkfile(t, magic, "mine")
+		runGit(t, lab.worktree, "--literal-pathspecs", "add", "-f", ":(literal)app/Pods/Mine.swift")
+	}
 	svc := lab.service()
 	status := func() string {
 		out, err := exec.Command("git", "-C", lab.worktree, "status", "--porcelain").Output()
@@ -197,6 +202,9 @@ func TestDeleteSessionFilesKeepsCodeAndUntrackedWork(t *testing.T) {
 	// Tracked, and not ignored (android/app/build is in no .gitignore here).
 	if !exists(lab.app("node_modules", "patched", "index.js")) || !exists(lab.app("android", "app", "build")) {
 		t.Error("deleted files git does not ignore")
+	}
+	if runtime.GOOS != "windows" && !exists(magic) {
+		t.Error("read a folder name as a git pathspec and deleted tracked work")
 	}
 	if after := status(); after != before {
 		t.Errorf("git status changed:\n%s\nwas\n%s", after, before)

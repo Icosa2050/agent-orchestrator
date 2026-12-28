@@ -82,7 +82,7 @@ var holdsWork = func(ctx context.Context, worktree, dir string) bool {
 	if err != nil {
 		return true
 	}
-	out, err := process.CommandContext(ctx, "git", "-C", worktree, "ls-files", "--cached", "--others", "--exclude-standard", "--", rel).Output()
+	out, err := process.CommandContext(ctx, "git", "--literal-pathspecs", "-C", worktree, "ls-files", "--cached", "--others", "--exclude-standard", "--", rel).Output()
 	return err != nil || strings.TrimSpace(string(out)) != ""
 }
 
