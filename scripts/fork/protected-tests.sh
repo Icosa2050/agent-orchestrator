@@ -63,7 +63,7 @@ src/renderer/lib/remote-host-removal.test.ts 9
 src/main/session-deep-link.test.ts 31
 src/renderer/lib/fork-keep-on-merge-defaults.test.ts 4
 src/shared/fork-permissions.test.ts 2
-src/renderer/stores/fork-harness-auto-update.test.ts 3
+src/renderer/stores/fork-harness-auto-update.test.ts 5
 src/renderer/components/ProjectClickOrchestratorNotice.test.tsx 1 fork: stays closed while Archive on merge is off, the fork default
 src/main/remotes-main.test.ts 1 maps a list of preview addresses in one call with one account check, in order
 src/main/fork-move-disabled.test.ts 2
@@ -105,6 +105,7 @@ backend_tests='
 ./internal/cli ^TestForkFleetWrite 3
 ./internal/adapters/telemetry (OptOut|TestFork) 5
 ./internal/adapters/telemetry ^TestForkDeniedEventsNeverExported$ 1
+./internal/adapters/telemetry ^TestForkDeniedPayloadKeysStripped$ 1
 ./internal/adapters/telemetry/policyauthority . 4
 ./internal/forkusage/pricebook . 25
 ./internal/daemon ^(TestForkDefaultOutboundHosts|TestForkPriceCheckSwitchOff|TestForkProviderUsageOffByDefault)$ 3
@@ -127,6 +128,8 @@ backend_tests='
 ./internal/session_manager ^TestForkNewWorkersFollowTheArchiveOnMergeSwitch$ 1
 ./internal/integration ^TestForkArchiveOnMergeSwitchAgainstRealGit$ 1
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
+./internal/httpd ^TestForkLANRefusesCloudSpawns$ 1
+./internal/adapters/runtime/runtimeselect ^TestForkTmuxPanePIDsNeedATmuxParent$ 1
 ./internal/cli ^TestForkUpdate 2
 ./internal/httpd ^TestForkMoveDisabled 3
 ./internal/cli ^TestForkMoveDisabled 2

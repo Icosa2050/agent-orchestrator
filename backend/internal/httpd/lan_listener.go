@@ -105,14 +105,19 @@ var lanControlBlockedPrefixes = []string{
 	"/api/v1/side-chats/launch",
 	"/api/v1/system/install",
 	"/api/v1/computer-use",
-	"/api/v1/dictation",
 	"/api/v1/settings/computer-use",
 	"/api/v1/settings/claude-in-chrome",
 	"/api/v1/agents/codex/accounts",
 	"/api/v1/agents/codex/account-switches",
+	"/api/v1/agents/codex/plugins",
+	"/api/v1/agents/codex/marketplaces",
 	"/oauth/mcp",
 	"/mcp/s",
+	"/mcp/side",
 	"/api/v1/connectors/import",
+	// Fork: auth seam (FORK.md, sync 2026-12-28). Upstream #12207 lets Cloud agents
+	// start sessions here; the fork has no Cloud, so no LAN caller may.
+	"/api/v1/cloud-spawns",
 }
 
 // lanControlBlock returns 404 for any request whose path is, or is nested
@@ -131,6 +136,9 @@ func lanControlBlock(next http.Handler) http.Handler {
 
 func isLANControlBlockedRequest(method, path string) bool {
 	trimmed := strings.TrimSuffix(path, "/")
+	if strings.HasPrefix(trimmed, "/api/v1/dictation/") {
+		return true
+	}
 	if method != http.MethodPost || !strings.HasPrefix(trimmed, "/api/v1/agents/") || !strings.HasSuffix(trimmed, "/install") {
 		return false
 	}

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { OPEN_SESSION_DEEP_LINK_CHANNEL, isSessionDeepLink, normalizeSessionDeepLink, sessionDeepLinkHost } from "./deep-links";
+import { OPEN_SESSION_DEEP_LINK_CHANNEL, isSessionDeepLink, normalizeProjectDeepLink, normalizeSessionDeepLink, sessionDeepLinkHost } from "./deep-links";
 
 describe("isSessionDeepLink", () => {
 	it("accepts a valid session link", () => {
@@ -90,3 +90,16 @@ describe("normalizeSessionDeepLink", () => {
 });
 
 it("never accepts the upstream OS scheme", () => expect(isSessionDeepLink("ao-app://sessions/p/s")).toBe(false));
+
+describe("normalizeProjectDeepLink", () => {
+	it.each([
+		["ao-app://projects/prj_1", "ao-app://projects/prj_1"],
+		["AO-APP://projects/prj_1/?host=cloud&org=org_1#x", "ao-app://projects/prj_1"],
+	])("hands %s to the shell as %s", (raw, normalized) => {
+		expect(normalizeProjectDeepLink(raw)).toBe(normalized);
+	});
+
+	it.each(["ao-app://projects", "ao-app://projects/prj_1/settings", "ao-app://sessions/prj_1", "https://projects/prj_1", "not a url"])("leaves %s alone", (raw) => {
+		expect(normalizeProjectDeepLink(raw)).toBeNull();
+	});
+});

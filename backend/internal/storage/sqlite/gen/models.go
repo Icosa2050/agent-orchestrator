@@ -232,6 +232,7 @@ type AppSetting struct {
 	NotificationsRevamp               bool
 	OrchestratorNeedsYouNotifications bool
 	OrchestratorRoutineNotifications  bool
+	StandaloneDefault                 string
 }
 
 type Automation struct {
@@ -286,6 +287,21 @@ type AutomationRun struct {
 type AwakeState struct {
 	ID       int64
 	Document string
+}
+
+type BotMention struct {
+	OriginSessionID domain.SessionID
+	OriginProjectID domain.ProjectID
+	ClientMessageID string
+	OriginName      string
+	TargetProjectID domain.ProjectID
+	TargetSessionID domain.SessionID
+	TargetName      string
+	State           domain.BotMentionState
+	NeedsInputTold  int64
+	Reply           string
+	ReplyShared     int64
+	CreatedAt       time.Time
 }
 
 type ChangeLog struct {
@@ -517,6 +533,8 @@ type ConversationTurn struct {
 	ReleasedAfterSequence sql.NullInt64
 	ReleasedRank          sql.NullInt64
 	ProviderSwitchJson    string
+	Model                 string
+	ReasoningEffort       string
 }
 
 type DeletedSessionAccountUsage struct {
@@ -630,6 +648,14 @@ type OrchestratorFollowUp struct {
 	RelatedRef         string
 	Attempts           int64
 	MaxAttempts        int64
+	PRSeen             string
+	Outcome            string
+}
+
+type OrchestratorPromptLaunch struct {
+	SessionID            string
+	ControllerGeneration string
+	PromptKey            string
 }
 
 type OrchestratorRoutineRun struct {
@@ -972,6 +998,8 @@ type Session struct {
 	WorkspaceLayout                  string
 	IdentityRevisionTold             int64
 	EngagedAt                        sql.NullTime
+	StartedByUser                    int64
+	CloudOrigin                      string
 }
 
 type SessionAgentAccount struct {
@@ -1174,6 +1202,12 @@ type ShellTerminal struct {
 	EndedAt                   sql.NullTime
 	LastAgentHarness          string
 	AgentConversationID       string
+}
+
+type SwitchContinueOutcome struct {
+	ConversationID string
+	IdempotencyKey string
+	ResultJson     string
 }
 
 type TelemetryEvent struct {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/observe/failuretelemetry"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	"github.com/aoagents/agent-orchestrator/backend/internal/telemetrymeta"
 )
@@ -31,6 +32,12 @@ func TestForkDeniedEventsNeverExported(t *testing.T) {
 	}
 	denied := []string{"ao.pr_feedback.delivered", "ao.pr_feedback.picked_up", telemetrymeta.SCMPollSummaryEvent, "ao.scm_providers.rate_limited",
 		"ao.sessions.usage_limited", "ao.sessions.usage_limit_resolved", telemetrymeta.AgentSwitchStartedEvent, telemetrymeta.AgentSwitchSucceededEvent, telemetrymeta.AgentSwitchFailedEvent, telemetrymeta.AgentSwitchQueuedEvent}
+	if len(failuretelemetry.Keys) == 0 {
+		t.Fatal("no failure-alert events to check")
+	}
+	for name := range failuretelemetry.Keys {
+		denied = append(denied, name)
+	}
 	for _, name := range denied {
 		if !forkDeniedEvent(name) {
 			t.Fatalf("%s is not in the fork deny list", name)
@@ -53,5 +60,17 @@ func TestForkDeniedEventsNeverExported(t *testing.T) {
 	}
 	if !strings.Contains(all, `"ao.app.installed"`) {
 		t.Fatalf("the consented control event was not exported (test would pass vacuously): %q", all)
+	}
+}
+
+// Fork: the V1/V2 orchestrator mode upstream #12537 added to an event the fork
+// still sends never leaves, while that event's other properties do.
+func TestForkDeniedPayloadKeysStripped(t *testing.T) {
+	got := sanitizeRemotePayload("ao.usage.messages_sent", map[string]any{"count": 2, "orchestrator_mode": "v2"})
+	if _, leaked := got["orchestrator_mode"]; leaked {
+		t.Fatalf("orchestrator_mode was exported: %v", got)
+	}
+	if got["count"] == nil {
+		t.Fatalf("the allowed count was dropped (test would pass vacuously): %v", got)
 	}
 }

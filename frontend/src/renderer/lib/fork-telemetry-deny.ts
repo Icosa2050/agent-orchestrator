@@ -12,6 +12,8 @@ export const FORK_DENIED_EVENTS: ReadonlySet<string> = new Set([
 	"ao.projects.click_target_changed",
 	// #11127: the archive-on-merge switch and its notice.
 	"ao.sessions.archive_on_merge_changed",
+	// #12537: Orchestrator V2 adoption and switch-back funnel.
+	"ao.orchestrators.mode_changed",
 ]);
 
 /** Properties stripped from every event that still goes out. */
@@ -26,6 +28,8 @@ export const FORK_DENIED_PROPERTIES: readonly string[] = [
 	"website_distinct_id",
 	"minutes_since_download",
 	"match_method",
+	// #12537, #12994: the V1/V2 mode on the heartbeat and session-state rollup.
+	"orchestrator_mode",
 ];
 
 type PostHogEventLike = { event?: unknown; properties?: Record<string, unknown> | null };

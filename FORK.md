@@ -1016,3 +1016,62 @@ retired bots, ACP 0.118, notifications revamp). Upstream commits after
   not taken.
 - Guard: `upstream-guard.sh` counts `Fork: approval seam` and
   `Fork: permission seam` markers.
+
+## Sync 2026-12-28 additions
+
+Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
+41 conflicts). Upstream commits after it, including the CLI `--host` clash
+(#12706), wait for pass 2.
+
+- **Agent updates never fan out (upstream #11562).** Upstream can push an
+  agent update started here to every connected remote host. The fork keeps
+  `FORK_HARNESS_UPDATE_FANOUT = false` (`shared/fork-harness-updates.ts`):
+  `syncHarnessUpdateToHosts` returns before contacting a host
+  (`Fork: update seam`) and Settings → Remote hosts shows no switch for it.
+  `fork-harness-auto-update.test.ts` (protected, 5). Upstream's fan-out tests
+  run with the seam mocked on.
+- **Telemetry.** The daemon denies every failure-alert event
+  (`failuretelemetry.Keys`, #12142), including ones a later sync adds there,
+  and strips `orchestrator_mode` (#12537) from every payload
+  (`forkDeniedPayloadKey`). The renderer denies `ao.orchestrators.mode_changed`
+  and strips `orchestrator_mode` from the heartbeat and session-state rollup.
+  `TestForkDeniedEventsNeverExported`, `TestForkDeniedPayloadKeysStripped`,
+  `fork-telemetry-deny.test.ts`.
+- **Cloud spawns (upstream #12207)** are refused on the LAN listener, even for
+  a paired device (`lan_listener.go`, `Fork: auth seam`).
+  `TestForkLANRefusesCloudSpawns` (protected). On loopback the route is a
+  session start tagged with a Cloud origin; the desktop relay that would call
+  it needs a Cloud sign-in and stays inert.
+- **Orchestrator shell.** The ao command list moved to
+  `adapters/chatdriver/localshell/ao.go`; `cloud` and `hosts` stay out of it.
+- **Packaging.** Upstream's tmux removal also deleted most of
+  `forge.config.test.ts`; the fork keeps its signing, Icosa label, scheme and
+  postMake tests, without the tmux cases, and takes upstream's node:sqlite
+  "packaged Vite bundle" test. The Icosa build still ships no `Assets.car`.
+- `ProjectClickOrchestratorNotice.test.tsx`'s keep-closed check uses the
+  renamed "Workers now archive on merge" dialog, so it cannot pass vacuously.
+- **Prompts.** The V2 orchestrator prompt (`pkg/orchestratorv2/prompt.md`) drops
+  the `ao cloud advise` step for local orchestrators;
+  `TestForkPromptHasNoCloudSection` and the adapted
+  `TestCloudPromptNamesOnlyWhatCloudHas` check it.
+- **Upstream tests adapted.** `TestSessionDelete_DeleteArtifactsOnAnotherMachine`
+  is removed (`--host` is read-only); the review `--host` test accepts the
+  fork refusal; the lifetime-sessions telemetry test uses a consented sink;
+  Cloud sign-out tests use the fork callback scheme; a signed-out project link
+  reports the project unavailable, never a Cloud sign-in. Perplexity's
+  stop-commands tests skip where the OS hides other processes' environments
+  (macOS 27): there the feature cannot find its commands (upstream issue).
+- **Hooks lint ratchet**: the fork's `hooks-lint` compares a PR with fork main,
+  so upstream code that carries exhaustive-deps findings (accepted upstream)
+  counts as new. Nine such lines carry
+  `oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28`
+  above their dependency arrays; no hook was changed. Drop a comment when
+  upstream fixes its line.
+- **tmux seam** (`Fork: tmux seam`): `runtimeselect.tmuxPanePIDs` (the start-up cleanup of
+  panes an older tmux build left) stops only a process group whose parent is a
+  tmux server, and a pane known only by its worktree folder must also end in an
+  AO launch tail, so a build or shell that merely runs in an AO worktree (even
+  as a user's own tmux pane) is never killed. Guarded by `TestForkTmuxPanePIDsNeedATmuxParent`. Keep it until
+  upstream checks pane ownership itself, then drop it. Not fixed: an
+  inconclusive cleanup (ps fails) leaves a legacy tmux handle treated as
+  exited; no fleet host runs tmux, so check that before updating a host.
