@@ -2,7 +2,10 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,6 +15,7 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
+	"github.com/aoagents/agent-orchestrator/backend/internal/runfile"
 )
 
 type switchCommandCalls struct {
@@ -20,10 +24,12 @@ type switchCommandCalls struct {
 	switched     []string
 	switches     []map[string]any
 	sends        []string
+	delivery     string
 	busySends    int
 	busyCode     string
 	refusedSends int
 	switchBody   string
+	restoreBody  string
 	terminated   bool
 	restores     []map[string]any
 }
@@ -48,7 +54,12 @@ func switchCommandServer(t *testing.T, status int, code string) (*httptest.Serve
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			calls.restores = append(calls.restores, in)
-			_, _ = w.Write([]byte(`{"ok":true,"sessionId":"` + strings.Split(r.URL.Path, "/")[4] + `","session":{"model":"opus"}}`))
+			if calls.restoreBody != "" {
+				_, _ = w.Write([]byte(calls.restoreBody))
+				return
+			}
+			id := strings.Split(r.URL.Path, "/")[4]
+			_, _ = w.Write([]byte(`{"ok":true,"sessionId":"` + id + `","session":{"id":"` + id + `","model":"opus"}}`))
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/provider-switch"):
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -72,7 +83,7 @@ func switchCommandServer(t *testing.T, status int, code string) (*httptest.Serve
 			}
 			message, _ := in["message"].(string)
 			calls.sends = append(calls.sends, message)
-			_, _ = w.Write([]byte(`{}`))
+			_ = json.NewEncoder(w).Encode(sendAPIResponse{Delivery: calls.delivery})
 		default:
 			http.NotFound(w, r)
 		}
@@ -100,7 +111,7 @@ func TestSessionSwitchForcedWithMessage(t *testing.T) {
 	if len(calls.sends) != 1 || !strings.HasSuffix(calls.sends[0], "Claude is down. Take over.") {
 		t.Fatalf("sent messages = %q", calls.sends)
 	}
-	if !strings.Contains(out, "switched demo-1 to codex") || !strings.Contains(out, "sent message to demo-1") {
+	if !strings.Contains(out, "switched demo-1 to codex") || !strings.Contains(out, "accepted the message for demo-1") {
 		t.Fatalf("output = %q", out)
 	}
 }
@@ -109,12 +120,31 @@ func TestSessionSwitchWaitsForTheNewAgentToTakeTheMessage(t *testing.T) {
 	cfg := setConfigEnv(t)
 	srv, calls := switchCommandServer(t, 0, "")
 	calls.busySends = 2
+	calls.delivery = "queued"
 	writeRunFileFor(t, cfg, srv)
 	sleeps := 0
-	_, _, err := executeCLI(t, Deps{ProcessAlive: func(int) bool { return true }, Sleep: func(time.Duration) { sleeps++ }},
-		"session", "switch", "demo-1", "codex", "-m", "take over")
+	out, _, err := executeCLI(t, Deps{ProcessAlive: func(int) bool { return true }, Sleep: func(time.Duration) { sleeps++ }},
+		"session", "switch", "demo-1", "codex", "-m", "take over", "--json")
+	wantOutput(t, out, `"messageSent": true`, `"messageDelivery": "queued"`)
 	if err != nil || len(calls.sends) != 1 || sleeps != 2 {
 		t.Fatalf("err = %v sends = %q sleeps = %d", err, calls.sends, sleeps)
+	}
+}
+
+func TestSessionSwitchPreservesSendReceipt(t *testing.T) {
+	for _, delivery := range []string{"seen_active", "dispatched", "accepted", ""} {
+		t.Run(cmp.Or(delivery, "legacy"), func(t *testing.T) {
+			cfg := setConfigEnv(t)
+			srv, calls := switchCommandServer(t, 0, "")
+			calls.delivery = delivery
+			writeRunFileFor(t, cfg, srv)
+			out, _, err := executeCLI(t, fakeClockDeps(), "session", "switch", "demo-1", "codex", "-m", "continue", "--json")
+			var result sessionSwitchResult
+			if err != nil || json.Unmarshal([]byte(out), &result) != nil || result.Outcome != "switched" || !result.MessageSent ||
+				result.MessageDelivery != cmp.Or(delivery, "accepted") || len(calls.sends) != 1 {
+				t.Fatalf("out=%s err=%v sends=%q", out, err, calls.sends)
+			}
+		})
 	}
 }
 
@@ -260,7 +290,7 @@ func TestSessionSwitchFromSwitchesEverySessionOnThatAgent(t *testing.T) {
 	if !slices.Equal(switched, []string{"demo-1", "demo-2"}) || len(calls.sends) != 2 {
 		t.Fatalf("switched = %v sends = %q", switched, calls.sends)
 	}
-	for _, want := range []string{"switched demo-1 to codex", "switched demo-2 to codex", "sent message to demo-1", "switched 2 sessions from claude-code to codex"} {
+	for _, want := range []string{"switched demo-1 to codex", "switched demo-2 to codex", "accepted the message for demo-1", "switched 2 sessions from claude-code to codex"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output %q lacks %q", out, want)
 		}
@@ -396,6 +426,38 @@ func TestSessionSwitchModelOnTerminatedSessionRestoresOnIt(t *testing.T) {
 	}
 }
 
+func TestSessionSwitchUnconfirmedRestoreDoesNotSend(t *testing.T) {
+	for _, body := range []string{
+		`{"ok":true,"sessionId":"another","session":{"id":"demo-1"}}`,
+		`{"ok":false,"sessionId":"demo-1","session":{"id":"demo-1"}}`,
+		`{"ok":true,"sessionId":"demo-1"}`,
+		`{"ok":true,"sessionId":"demo-1","session":{"id":"another"}}`,
+	} {
+		cfg := setConfigEnv(t)
+		srv, calls := switchCommandServer(t, 0, "")
+		calls.terminated = true
+		calls.restoreBody = body
+		writeRunFileFor(t, cfg, srv)
+		out, _, err := executeCLI(t, fakeClockDeps(), "session", "switch", "demo-1", "--model", "opus", "-m", "continue", "--json")
+		if ExitCode(err) != 1 || len(calls.sends) != 0 || !strings.Contains(out, `"outcome": "unknown"`) {
+			t.Errorf("restore=%s out=%s err=%v sends=%v", body, out, err, calls.sends)
+		}
+	}
+}
+
+func TestSessionSwitchUnconfirmedTerminalDelivery(t *testing.T) {
+	cfg := setConfigEnv(t)
+	srv, calls := switchCommandServer(t, 0, "")
+	calls.busyCode, calls.busySends = "SESSION_DELIVERY_UNCONFIRMED", 1
+	writeRunFileFor(t, cfg, srv)
+	out, _, err := executeCLIRoot(t, fakeClockDeps(), "session", "switch", "demo-1", "codex", "-m", "continue", "--json")
+	var result sessionSwitchResult
+	if ExitCode(err) != 1 || json.Unmarshal([]byte(out), &result) != nil || result.Outcome != "switched" || result.MessageSent ||
+		result.MessageDelivery != "unconfirmed" || result.Code != calls.busyCode || !strings.Contains(result.Error, "terminal") || !strings.Contains(result.Error, "unconfirmed") || len(calls.sends) != 0 {
+		t.Fatalf("out=%s err=%v sends=%v", out, err, calls.sends)
+	}
+}
+
 func TestSessionSwitchAgentOnTerminatedSessionStillAsksTheDaemon(t *testing.T) {
 	cfg := setConfigEnv(t)
 	srv, calls := switchCommandServer(t, 0, "")
@@ -449,5 +511,67 @@ func TestSessionSwitchToOwnAgentWithoutPicksDoesNotRestore(t *testing.T) {
 	_, _, _ = executeCLI(t, Deps{ProcessAlive: func(int) bool { return true }}, "session", "switch", "demo-1", "claude-code")
 	if len(calls.restores) != 0 || len(calls.switches) != 1 {
 		t.Fatalf("switches = %v restores = %v, want the daemon's switch only", calls.switches, calls.restores)
+	}
+}
+
+func TestSessionSwitchJSONDistinguishesSwitchAndMessageFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, outcome string
+		wantSend            bool
+	}{
+		{"missing status", "{}", "unknown", false},
+		{"pending", `{"status":"ok","switchPending":true}`, "unknown", false},
+		{"message refused", `{"status":"ok","settingsUpdated":true}`, "updated", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := setConfigEnv(t)
+			srv, calls := switchCommandServer(t, 0, "")
+			calls.switchBody = tc.body
+			calls.busyCode, calls.busySends = "SEND_FAILED", 1
+			writeRunFileFor(t, cfg, srv)
+			out, _, err := executeCLI(t, fakeClockDeps(), "session", "switch", "demo-1", "--model", "opus", "--message", "continue", "--json")
+			var result sessionSwitchResult
+			if ExitCode(err) != 1 || json.Unmarshal([]byte(out), &result) != nil || result.Outcome != tc.outcome || result.MessageSent || result.Error == "" || (calls.refusedSends != 0) != tc.wantSend || len(calls.sends) != 0 {
+				t.Fatalf("out=%s err=%v refused=%d sent=%v", out, err, calls.refusedSends, calls.sends)
+			}
+		})
+	}
+}
+
+func TestSwitchDeliveryCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		code, delivery string
+	}{{"SESSION_COMPOSER_BUSY", "not_sent"}, {"CHAT_INTERFACE_TRANSITION", "not_sent"}, {"", "unconfirmed"}} {
+		t.Run(cmp.Or(tc.code, "in flight"), func(t *testing.T) {
+			cfg := setConfigEnv(t)
+			if err := runfile.Write(cfg.runFile, runfile.Info{PID: 1, Port: 1234, StartedAt: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			attempts, sleeps := 0, 0
+			deps := fakeClockDeps()
+			deps.Sleep = func(time.Duration) { sleeps++; cancel() }
+			deps.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path != "/api/v1/sessions/demo-1/send" {
+					return jsonResponse(http.StatusNotFound, ""), nil
+				}
+				attempts++
+				if tc.code == "" {
+					cancel()
+					return nil, ctx.Err()
+				}
+				return jsonResponse(http.StatusConflict, `{"code":"`+tc.code+`","message":"busy","requestId":"r1"}`), nil
+			})}
+			c := &commandContext{deps: deps.withDefaults()}
+			result, err := c.finishSwitch(ctx, io.Discard, sessionSwitchResult{SessionID: "demo-1", Outcome: "switched"}, "continue")
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("err=%v", err)
+			}
+			result.recordError(err)
+			if attempts != 1 || sleeps > 1 || result.Outcome != "switched" || result.MessageSent || result.MessageDelivery != tc.delivery || result.Code != tc.code || tc.code != "" && result.RequestID != "r1" {
+				t.Fatalf("attempts=%d sleeps=%d result=%+v", attempts, sleeps, result)
+			}
+		})
 	}
 }

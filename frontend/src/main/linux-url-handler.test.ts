@@ -91,13 +91,18 @@ describe("runningAppImagePath", () => {
 describe("linuxUrlHandlerEntry", () => {
 	it("launches the app with the link and claims only the fork scheme", () => {
 		const entry = linuxUrlHandlerEntry(APPIMAGE);
-		expect(entry).toContain(`Exec="${APPIMAGE}" %u\n`);
+		expect(entry).toContain(`Exec=${APPIMAGE} %u\n`);
 		// Fork: scheme seam (FORK.md, M7): never ao-app:// or ao://.
 		expect(entry).toContain("MimeType=x-scheme-handler/icosa-orchestrator;\n");
 		expect(entry).not.toContain("x-scheme-handler/ao-app;");
 		expect(entry).not.toContain("x-scheme-handler/ao;");
 		expect(LINUX_URL_HANDLER_ENTRY).toBe("icosa-orchestrator.desktop");
 		expect(entry).toContain("NoDisplay=true\n");
+	});
+
+	it("quotes only a path that needs it, since xdg-open on Hyprland cannot find a quoted one", () => {
+		expect(desktopExecPath("/home/dev/Apps/AO-1.0_x64.AppImage")).toBe("/home/dev/Apps/AO-1.0_x64.AppImage");
+		expect(desktopExecPath("/home/dev/My Apps/AO.AppImage")).toBe('"/home/dev/My Apps/AO.AppImage"');
 	});
 
 	it("escapes both Desktop Entry layers as `ao start` does (a $ is \\\\$, a backslash four)", () => {
@@ -111,6 +116,7 @@ describe("linuxUrlHandlerEntry", () => {
 		for (const file of [APPIMAGE, '/home/dev/My "Apps"/a$b`c%d\\e.AppImage', "/tmp/Agent Orchestrator 100%.AppImage"]) {
 			expect(execPathFromEntry(linuxUrlHandlerEntry(file))).toBe(file);
 		}
+		expect(execPathFromEntry(`[Desktop Entry]\nExec="${APPIMAGE}" %u\n`)).toBe(APPIMAGE);
 		expect(execPathFromEntry("[Desktop Entry]\nExec=other --flag\n")).toBeNull();
 	});
 });

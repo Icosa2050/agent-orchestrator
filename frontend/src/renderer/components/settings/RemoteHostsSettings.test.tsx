@@ -19,6 +19,11 @@ const remotes = vi.hoisted(() => ({
 	remove: vi.fn(async () => undefined),
 	checkHostUpdate: vi.fn(async (_url: string) => "0.15.3"),
 	startHostUpdate: vi.fn(async (_url: string, _version?: string) => ({ version: "0.14.10", supported: true, method: "app" as const, state: "updating" as const })),
+	rename: vi.fn(async (url: string, label: string) => {
+		saved.entries = saved.entries.map((host) => host.url === url ? { ...host, label } : host);
+		return true;
+	}),
+	linkAccountHost: vi.fn(async () => undefined),
 	update: vi.fn(async (_oldUrl: string, changes: { label?: string; url?: string }) => {
 		saved.entries = saved.entries.map((host) => ({ ...host, label: changes.label ?? host.label, url: changes.url ?? host.url }));
 		return "online" as const;
@@ -136,6 +141,23 @@ it("edits a saved host without reading or replacing its password", async () => {
 		url: "http://office:3011",
 	}));
 	expect(await screen.findByText("Office")).toBeVisible();
+});
+
+it("renames an offline host through the account, and checks a host the account does not list", async () => {
+	cloud.baseUrl = "https://cp.example.test";
+	saved.entries = [{ hostId: "box-a", label: "Box A", url: "http://box-a:3001" }];
+	renderSettings();
+	const renameTo = async (from: string, to: string) => {
+		fireEvent.click(await screen.findByRole("button", { name: `Edit ${from}` }));
+		fireEvent.change(screen.getByLabelText("Pairing code or password").closest("form")!.querySelector("input[aria-label=Name]")!, { target: { value: to } });
+		fireEvent.click(screen.getByRole("button", { name: "Save host" }));
+	};
+	await renameTo("Box A", "Office");
+	expect(await screen.findByRole("button", { name: "Edit Office" })).toBeVisible();
+	expect(remotes.update).not.toHaveBeenCalled();
+	remotes.rename.mockResolvedValueOnce(false);
+	await renameTo("Office", "Lab");
+	await waitFor(() => expect(remotes.update).toHaveBeenCalledWith("http://box-a:3001", { label: "Lab", url: "http://box-a:3001" }));
 });
 
 it("requires confirmation before forgetting a host", async () => {

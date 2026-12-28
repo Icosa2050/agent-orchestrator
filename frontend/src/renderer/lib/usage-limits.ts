@@ -5,7 +5,7 @@ import type { AgentAccountProvider } from "../hooks/useAgentAccounts";
 export type UsageLimitWindows = components["schemas"]["UsageLimitWindowsResponse"];
 export type UsageLimitLogin = components["schemas"]["UsageLimitLogin"];
 
-export const PROVIDER_HARNESS: Record<AgentAccountProvider, string> = { codex: "codex", claude: "claude-code", agy: "agy" };
+export const PROVIDER_HARNESS: Record<AgentAccountProvider, string> = { codex: "codex", claude: "claude-code", agy: "agy", opencode: "opencode" };
 
 /** Consumed share of a limit window, clamped to 0-100. Providers report it as used, so it is drawn as-is. */
 export function usedPercent(value: number): number {
