@@ -20,11 +20,13 @@ const tmuxPanesPS = `    1     0     1 /sbin/launchd
   700    50   700 /bin/bash -c cd '/home/me/.ao/data/worktrees/p/s-1' || exit; unset NO_COLOR; '/bin/bash'; exec "${SHELL:-/bin/sh}" -i
   800    50   800 /bin/bash -c cd '/home/me/.ao/data-2/worktrees/p/s-1' || exit; '/bin/bash'; exec "${SHELL:-/bin/sh}" -i
   900    50   900 /bin/sh -c cd '/home/me/.ao/data/worktrees/p/s-2' && npm run dev
+  710    50   710 /bin/zsh -c cd '/home/me/.ao/data/worktrees/p/s-3' || exit; '/bin/zsh'; if [ -n "${SHELL:-}" ]; then exec "$SHELL" -i; else exec '/bin/zsh' -i; fi
+  960    50   960 /bin/sh -c cd '/home/me/.ao/data/worktrees/p/s-1' || exit; make build; echo done
   950     1   950 /bin/sh -c cd '/home/me/.ao/data/worktrees/p/s-1' || exit; make build; echo done
 `
 
 func TestTmuxPanePIDsFindsOnlyThisDataDirsPanes(t *testing.T) {
-	if got, want := tmuxPanePIDs(tmuxPanesPS, "/home/me/.ao/data"), []int{100, 200, 700}; !slices.Equal(got, want) {
+	if got, want := tmuxPanePIDs(tmuxPanesPS, "/home/me/.ao/data"), []int{100, 200, 700, 710}; !slices.Equal(got, want) {
 		t.Fatalf("pids = %v, want %v", got, want)
 	}
 }
@@ -34,5 +36,8 @@ func TestForkTmuxPanePIDsNeedATmuxParent(t *testing.T) {
 	noTmux := strings.Replace(tmuxPanesPS, "tmux new-session -d -s ao", "/usr/sbin/sshd -D", 1)
 	if got := tmuxPanePIDs(noTmux, "/home/me/.ao/data"); len(got) != 0 {
 		t.Fatalf("pids = %v without a tmux server, want none", got)
+	}
+	if got := tmuxPanePIDs(tmuxPanesPS, "/home/me/.ao/data"); slices.Contains(got, 960) || slices.Contains(got, 950) {
+		t.Fatalf("pids = %v, want no user command that only runs in a worktree", got)
 	}
 }

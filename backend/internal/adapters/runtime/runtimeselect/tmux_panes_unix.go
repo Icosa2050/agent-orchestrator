@@ -54,7 +54,9 @@ func tmuxPanePIDs(ps, dataDir string) []int {
 		if len(fields) < 7 || !tmux[fields[1]] || fields[0] != fields[2] || fields[4] != "-c" || fields[5] != "cd" || !strings.Contains(line, "' || exit; ") {
 			continue
 		}
-		if !strings.Contains(line, " -c cd '"+dataDir+"/") &&
+		// Fork: tmux seam (FORK.md): a pane known only by its folder must also end like an AO launch.
+		inWorktree := strings.Contains(line, " -c cd '"+dataDir+"/") && aoLaunchTail(line)
+		if !inWorktree &&
 			!strings.Contains(line, " . '"+filepath.Join(dataDir, "runtime-env", "launch-")) &&
 			!strings.Contains(line, "; export AO_DATA_DIR='"+dataDir+"'; ") {
 			continue
@@ -64,4 +66,11 @@ func tmuxPanePIDs(ps, dataDir string) []int {
 		}
 	}
 	return pids
+}
+
+func aoLaunchTail(line string) bool {
+	line = strings.TrimSpace(line)
+	return strings.HasSuffix(line, `; exec "${SHELL:-/bin/sh}" -i`) ||
+		strings.HasSuffix(line, `; exec cat >/dev/null`) ||
+		(strings.Contains(line, `; if [ -n "${SHELL:-}" ]; then exec "$SHELL" -i; else exec `) && strings.HasSuffix(line, ` -i; fi`))
 }

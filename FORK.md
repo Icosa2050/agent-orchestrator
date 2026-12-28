@@ -1069,8 +1069,9 @@ Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
   upstream fixes its line.
 - **tmux seam** (`Fork: tmux seam`): `runtimeselect.tmuxPanePIDs` (the start-up cleanup of
   panes an older tmux build left) stops only a process group whose parent is a
-  tmux server, so a build or shell that merely runs in an AO worktree is never
-  killed. Guarded by `TestForkTmuxPanePIDsNeedATmuxParent`. Keep it until
+  tmux server, and a pane known only by its worktree folder must also end in an
+  AO launch tail, so a build or shell that merely runs in an AO worktree (even
+  as a user's own tmux pane) is never killed. Guarded by `TestForkTmuxPanePIDsNeedATmuxParent`. Keep it until
   upstream checks pane ownership itself, then drop it. Not fixed: an
   inconclusive cleanup (ps fails) leaves a legacy tmux handle treated as
   exited; no fleet host runs tmux, so check that before updating a host.
