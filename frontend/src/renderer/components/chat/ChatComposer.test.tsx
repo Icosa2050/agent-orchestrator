@@ -2033,6 +2033,21 @@ describe("sent message recall", () => {
 		expect(composerWireText(field)).not.toBe("my saved draft");
 	});
 
+	it("gives an image pasted before the editor publishes the typing its inline chip", async () => {
+		const path = ".ao/attachments/attachment-fast-paste.png";
+		const { field } = renderComposer({ draftSessionId: "composer-fast-paste", onStageAttachments: vi.fn().mockResolvedValue([path]) });
+		const editor = (field as HTMLElement & { __lexicalEditor?: LexicalEditor }).__lexicalEditor!;
+		await act(async () => {
+			field.focus();
+			editor.update(() => $getRoot().selectEnd(), { discrete: true });
+			for (const character of "compare") editor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, character);
+		});
+		act(() => {
+			fireEvent.paste(field, { clipboardData: clipboardData([png("fast.png")]) });
+		});
+		await waitFor(() => expect(field.querySelector('[data-composer-token="image"]')).not.toBeNull());
+	});
+
 	it("takes an image removed while browsing out of the saved draft as well", async () => {
 		const sessionId = "composer-history-removed-image";
 		const path = ".ao/attachments/attachment-history-removed.png";

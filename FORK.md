@@ -1114,3 +1114,8 @@ Pass 2 merges upstream `1361e9ec35..c0721ebf09` (293 commits, 38 conflicts).
   only go down from here.
 - Upstream removed the project-click notice (#13066); its protected
   keep-closed check moved to `ArchiveOnMergeNotice.test.tsx`.
+- **Image pasted right after typing (composer).** `ChatComposer.attachFiles`
+  reserves the inline chip only beside prose it has read, but the editor
+  publishes typing a frame later, so a fast paste lost its chip (fork main and
+  upstream alike). The fork flushes the pending snapshot first (`Fork:`
+  comment). Drop it once upstream fixes this.

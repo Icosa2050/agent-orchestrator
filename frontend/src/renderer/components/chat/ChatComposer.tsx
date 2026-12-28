@@ -3961,6 +3961,8 @@ export const ChatComposer = memo(function ChatComposer({
 	function attachFiles(files: File[], ids?: ReadonlyMap<File, string>) {
 		setArtifactReadError(null);
 		// Reserve the spot now: staging can take a while, and the user keeps typing.
+		// Fork (FORK.md): read the typing the editor has not published yet.
+		editor.current?.flushPendingSnapshot();
 		const reservation = proseBesideImages(textRef.current.trim(), composerImages.map((image) => image.path)) &&
 			files.some((file) => file.type.startsWith("image/"))
 			? editor.current?.reserveImages()
