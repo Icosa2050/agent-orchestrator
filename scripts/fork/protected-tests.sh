@@ -135,6 +135,8 @@ backend_tests='
 ./internal/cli ^TestForkMoveDisabled 2
 ./internal/session_manager ^TestForkMoveDisabled 2
 ./internal/service/computeruse ^TestForkLent 1
+./internal/httpd ^TestServerRejectsForeignHostOnLoopbackOnly$ 1
+./internal/cli ^TestForkHostedRunFileKeepsHostOffTheDaemon$ 1
 '
 
 fail() { echo "protected-tests: $*" >&2; exit 1; }

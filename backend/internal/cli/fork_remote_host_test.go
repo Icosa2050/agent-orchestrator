@@ -10,11 +10,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
+	"github.com/aoagents/agent-orchestrator/backend/internal/runfile"
 )
 
 // forkListenerDaemon is a loopback daemon that answers the mobile control
@@ -455,5 +458,42 @@ func TestForkHostEmptyValueRefused(t *testing.T) {
 	}
 	if len(d.seen()) != 0 {
 		t.Fatalf("requests = %v", d.seen())
+	}
+}
+
+// Upstream #12706/#12827 pass --host to a daemon whose run file says it is
+// hosted. The fork's --host names a saved remote only, so a hosted run file
+// must not turn send, spawn or claim-pr into an X-AO-Host call or any write.
+func TestForkHostedRunFileKeepsHostOffTheDaemon(t *testing.T) {
+	clearCallerEnv(t)
+	cfg := setConfigEnv(t)
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path+" host="+r.Header.Get("X-AO-Host"))
+		mu.Unlock()
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	if err := runfile.Write(cfg.runFile, runfile.Info{PID: os.Getpid(), Port: serverPort(t, srv.URL), StartedAt: time.Unix(100, 0).UTC(), Hosted: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"send", "demo-1", "hello", "--host", "build"},
+		{"spawn", "--host", "build", "--name", "w", "--project", "p", "--prompt", "x"},
+		{"session", "claim-pr", "m-1", "https://github.com/o/r/pull/9", "--host", "build"},
+		{"send", "demo-1", "hello", "--host", "cloud"},
+	} {
+		if _, _, err := executeCLI(t, Deps{ProcessAlive: func(int) bool { return true }}, args...); err == nil {
+			t.Fatalf("%v: ran against a hosted daemon", args)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, r := range seen {
+		if !strings.HasSuffix(r, "host=") || !strings.HasPrefix(r, "GET ") && !strings.HasPrefix(r, "POST /internal/telemetry/cli-invoked ") {
+			t.Fatalf("request reached the daemon: %v", seen)
+		}
 	}
 }

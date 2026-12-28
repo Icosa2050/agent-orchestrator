@@ -415,6 +415,8 @@ describe("registerRemotesIpc", () => {
 		await expect(ipc.invoke("remotes:agentBrowserUrl", "h_local", "s_1")).resolves.toBe("browser");
 		await expect(ipc.invoke("remotes:externalUrl", "h_local", "https://example.com")).resolves.toBe("https://example.com");
 		await expect(ipc.invoke("remotes:loopbackReach", "h_local")).resolves.toBe(true);
+		// Fork (#14): a manual host is renamed here only; the renderer then saves it with remotes:update.
+		await expect(ipc.invoke("remotes:rename", "http://mini:3011", "Office")).resolves.toBe(false);
 		await expect(ipc.invoke("remotes:update", "http://mini:3011", { label: "Office", accountUserId: "injected" })).resolves.toBe("online");
 		await ipc.invoke("remotes:remove", "http://mini:3011");
 		await expect(ipc.invoke("remotes:list")).resolves.toEqual([]);
