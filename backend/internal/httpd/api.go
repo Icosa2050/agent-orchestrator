@@ -27,6 +27,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/mobilebridge"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	"github.com/aoagents/agent-orchestrator/backend/internal/presence"
+	"github.com/aoagents/agent-orchestrator/backend/internal/service/codexplugins"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/dictation"
 	prsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/pr"
 	projectsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/project"
@@ -78,6 +79,7 @@ type APIDeps struct {
 	SessionSteps       controllers.SessionStepsReader
 	LatestMessages     controllers.SessionLatestMessageReader // chat rows' latest transcript line; optional
 	SessionReads       controllers.SessionReadStateStore      // reply and read positions; optional
+	Notify             func(context.Context, ports.NotificationIntent) error
 	PRs                prsvc.ActionManager
 	Reviews            reviewsvc.Manager
 	AutoReview         controllers.AutoReviewInspector
@@ -96,9 +98,12 @@ type APIDeps struct {
 	ShellTerminals controllers.ShellTerminalService
 	RepoSetup      controllers.RepoSetupService
 	Connectors     controllers.ConnectorService
+	// AOMCP serves Orchestrator's built-in MCP tools over loopback Streamable HTTP.
+	AOMCP AOMCPHandler
 	// Conversations is nil until a Chat driver is wired; the controller then
 	// answers 501 rather than panicking, matching the other optional surfaces.
 	Conversations controllers.ConversationService
+	BotMentions   controllers.BotMentioner
 	// ConversationSearch is the chat full-text index; nil answers 501.
 	ConversationSearch controllers.ConversationSearch
 	// TaskStatus evaluates GET /sessions/{id}/task; nil answers 501.
@@ -111,6 +116,7 @@ type APIDeps struct {
 	CDC            cdc.Source
 	Events         cdcSubscriber
 	TaskChanges    taskSubscription
+	ChatDeltas     chatDeltaSubscription
 	Telemetry      ports.EventSink
 	// TelemetryIdentity is the live telemetry identity, served to the phone by
 	// GET /api/v1/telemetry/identity and updated by the desktop over loopback.
@@ -152,6 +158,8 @@ type APIDeps struct {
 	ComputerUse controllers.ComputerUse
 	AgentAuth   controllers.AgentAuthService
 	AgentMCP    controllers.AgentMCPService
+	// CodexPlugins installs Codex plugins and manages their marketplaces.
+	CodexPlugins controllers.CodexPluginsService
 	// GitHub is the local GitHub PAT + repos surface.
 	GitHub controllers.GitHubPATService
 	// GitHubRepos resolves a github.com repository URL for GET
@@ -217,6 +225,12 @@ func normalizeAPIDeps(deps APIDeps, log *slog.Logger) APIDeps {
 	return deps
 }
 
+// AOMCPHandler serves Orchestrator's built-in MCP tools over loopback Streamable HTTP.
+type AOMCPHandler interface {
+	ServeSession(w http.ResponseWriter, r *http.Request, sessionID string)
+	ServeSide(w http.ResponseWriter, r *http.Request, hostID string)
+}
+
 // API owns one controller per resource and is the single Register call the
 // router invokes to mount the /api/v1 surface.
 type API struct {
@@ -265,19 +279,13 @@ type API struct {
 	approvals     *controllers.ApprovalsController
 	agentAuth     *controllers.AgentAuthController
 	agentMCP      *controllers.AgentMCPController
+	codexPlugins  *controllers.CodexPluginsController
 	linkPreview   *controllers.LinkPreviewController
 	prPreview     *controllers.PRPreviewController
 	sessionSearch *controllers.SessionSearchController
 	github        *controllers.GitHubController
 	access        *controllers.AccessController
 	events        *EventsController
-}
-
-// NewAPI constructs the API surface from its dependencies. cfg carries the
-// per-request timeout so the REST group can apply it without re-reading the
-// environment.
-func NewAPI(cfg config.Config, deps APIDeps) *API {
-	return newAPIWithLogger(cfg, deps, loggerOrDefault(nil))
 }
 
 // newAPIWithLogger carries the daemon logger to controllers that emit service
@@ -319,6 +327,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 			HostID:                   deps.HostID,
 			LatestMessages:           deps.LatestMessages,
 			ReadStates:               deps.SessionReads,
+			Notify:                   deps.Notify,
 		},
 		automations:   &controllers.AutomationsController{Svc: deps.Automations, Webhook: deps.Webhook},
 		desktop:       &controllers.DesktopWorkspaceController{Svc: deps.DesktopWorkspaces},
@@ -339,7 +348,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		shellTerms:    &controllers.ShellTerminalsController{Svc: deps.ShellTerminals},
 		repoSetup:     &controllers.RepoSetupController{Svc: deps.RepoSetup},
 		connectors:    &controllers.ConnectorsController{Svc: deps.Connectors},
-		conversations: &controllers.ConversationsController{Svc: deps.Conversations, Renders: attachmentstore.New(cfg.DataDir), Search: deps.ConversationSearch, UserMessages: userMessageRecorder(deps.Sessions), Models: deps.Agents, Tasks: deps.TaskStatus},
+		conversations: &controllers.ConversationsController{Svc: deps.Conversations, BotMentions: deps.BotMentions, Renders: attachmentstore.New(cfg.DataDir), Search: deps.ConversationSearch, UserMessages: userMessageRecorder(deps.Sessions), Models: deps.Agents, Tasks: deps.TaskStatus},
 		settings:      &controllers.SettingsController{Svc: deps.Settings, ClaudeInChrome: deps.ClaudeInChrome, DataDir: cfg.DataDir, Orchestrators: orchestratorModeMarker(deps.Sessions)},
 		access:        &controllers.AccessController{Registry: deps.Access},
 		dev:           &controllers.DevController{Import: deps.DevImport},
@@ -358,11 +367,12 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		approvals:     &controllers.ApprovalsController{Svc: deps.Approvals},
 		agentAuth:     &controllers.AgentAuthController{Svc: deps.AgentAuth},
 		agentMCP:      &controllers.AgentMCPController{Svc: deps.AgentMCP},
+		codexPlugins:  &controllers.CodexPluginsController{Svc: deps.CodexPlugins},
 		linkPreview:   &controllers.LinkPreviewController{Svc: deps.LinkPreview},
 		prPreview:     &controllers.PRPreviewController{Svc: deps.PRPreview},
 		sessionSearch: &controllers.SessionSearchController{Svc: deps.SessionSearch},
 		github:        &controllers.GitHubController{Svc: deps.GitHub, Repos: deps.GitHubRepos},
-		events:        &EventsController{Source: deps.CDC, Live: deps.Events, TaskChanges: deps.TaskChanges},
+		events:        &EventsController{Source: deps.CDC, Live: deps.Events, TaskChanges: deps.TaskChanges, ChatDeltas: deps.ChatDeltas},
 	}
 }
 
@@ -390,7 +400,7 @@ func setupRoute(req *http.Request) bool {
 		return false
 	}
 	switch chi.RouteContext(req.Context()).RoutePattern() {
-	case "/api/v1/sessions", "/api/v1/orchestrators", "/api/v1/sessions/{sessionId}/restore",
+	case "/api/v1/sessions", "/api/v1/cloud-spawns", "/api/v1/orchestrators", "/api/v1/sessions/{sessionId}/restore",
 		// The first open of an imported chat runs Setup in its new workspace.
 		"/api/v1/sessions/{sessionId}/resume-agent",
 		// A fork spawns a session, whose Setup runs in its new worktree.
@@ -425,6 +435,32 @@ func serveWithSetupBudget(next http.Handler, w http.ResponseWriter, req *http.Re
 // as muxed terminal streams stay outside this timeout group.
 func (a *API) Register(root chi.Router) {
 	a.connectors.RegisterRoot(root)
+	root.HandleFunc("/mcp/s/{sessionId}/ao", func(w http.ResponseWriter, r *http.Request) {
+		if a.deps.AOMCP == nil {
+			http.NotFound(w, r)
+			return
+		}
+		sessionID := chi.URLParam(r, "sessionId")
+		if r.URL.RawPath != "" {
+			if unescaped, err := url.PathUnescape(sessionID); err == nil {
+				sessionID = unescaped
+			}
+		}
+		a.deps.AOMCP.ServeSession(w, r, sessionID)
+	})
+	root.HandleFunc("/mcp/side/{hostId}/ao", func(w http.ResponseWriter, r *http.Request) {
+		if a.deps.AOMCP == nil {
+			http.NotFound(w, r)
+			return
+		}
+		hostID := chi.URLParam(r, "hostId")
+		if r.URL.RawPath != "" {
+			if unescaped, err := url.PathUnescape(hostID); err == nil {
+				hostID = unescaped
+			}
+		}
+		a.deps.AOMCP.ServeSide(w, r, hostID)
+	})
 	timeout := a.cfg.RequestTimeout
 	if timeout <= 0 {
 		timeout = config.DefaultRequestTimeout
@@ -442,10 +478,12 @@ func (a *API) Register(root chi.Router) {
 				upload := middleware.Timeout(max(timeout, 10*time.Minute))(next)
 				clone := middleware.Timeout(max(timeout, 30*time.Minute))(next)
 				computerUse := middleware.Timeout(max(timeout, 2*time.Minute))(next)
+				question := middleware.Timeout(max(timeout, 2*time.Minute))(next)
 				stackMerge := middleware.Timeout(max(timeout, 3*time.Minute))(next)
 				connectorTest := middleware.Timeout(max(timeout, 2*time.Minute))(next)
 				browserCommand := middleware.Timeout(max(timeout, browserCommandBudget))(next)
 				deviceCommand := middleware.Timeout(max(timeout, deviceCommandBudget))(next)
+				codexPlugin := middleware.Timeout(max(timeout, codexplugins.RequestBudget))(next)
 				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 					// A clone downloads the whole repository inside the request,
 					// which takes minutes for a large repository.
@@ -488,6 +526,10 @@ func (a *API) Register(root chi.Router) {
 						browserCommand.ServeHTTP(w, req)
 						return
 					}
+					if chi.RouteContext(req.Context()).RoutePattern() == "/api/v1/sessions/{sessionId}/conversation/questions" {
+						question.ServeHTTP(w, req)
+						return
+					}
 					if chi.RouteContext(req.Context()).RoutePattern() == "/api/v1/prs/{id}/stack/merge" {
 						stackMerge.ServeHTTP(w, req)
 						return
@@ -523,6 +565,12 @@ func (a *API) Register(root chi.Router) {
 					// request off would kill an install halfway.
 					if deviceCommandRoute(req) {
 						deviceCommand.ServeHTTP(w, req)
+						return
+					}
+					// Codex reads OpenAI's whole plugin catalog, and adding or
+					// updating a marketplace clones a Git repository.
+					if codexPluginRoute(req) {
+						codexPlugin.ServeHTTP(w, req)
 						return
 					}
 					// A managed preview carries the dev server's HMR socket and event
@@ -590,6 +638,7 @@ func (a *API) Register(root chi.Router) {
 			a.approvals.Register(r)
 			a.agentAuth.Register(r)
 			a.agentMCP.Register(r)
+			a.codexPlugins.Register(r)
 			a.linkPreview.Register(r)
 			a.prPreview.Register(r)
 			a.sessionSearch.Register(r)
@@ -722,6 +771,14 @@ func transferRoute(req *http.Request) bool {
 		return true
 	}
 	return false
+}
+
+// codexPluginRoute reports the Codex plugin and marketplace routes, which run
+// Codex's app-server inside the request.
+func codexPluginRoute(req *http.Request) bool {
+	pattern := chi.RouteContext(req.Context()).RoutePattern()
+	return strings.HasPrefix(pattern, "/api/v1/agents/codex/plugins") ||
+		strings.HasPrefix(pattern, "/api/v1/agents/codex/marketplaces")
 }
 
 // deviceCommandBudget covers the device provider's own limits: two minutes for

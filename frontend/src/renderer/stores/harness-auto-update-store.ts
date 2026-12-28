@@ -19,7 +19,13 @@ function storage() {
 // agent updates on unless turned off. The fork starts them off; only an
 // explicit "true" saved by Settings turns them on. CLI updates stay with the
 // fleet updater.
+// A side-by-side instance never updates the user's harnesses on its own; its Settings toggle holds for the launch only.
+function sideBySide(): boolean {
+	return typeof window !== "undefined" && window.ao?.appState?.sideBySide?.() === true;
+}
+
 function initialEnabled(): boolean {
+	if (sideBySide()) return false;
 	try {
 		return storage()?.getItem(harnessAutoUpdateStorageKey) === "true";
 	} catch {
@@ -35,6 +41,10 @@ type HarnessAutoUpdateState = {
 export const useHarnessAutoUpdateStore = create<HarnessAutoUpdateState>((set) => ({
 	enabled: initialEnabled(),
 	setEnabled: (enabled) => {
+		if (sideBySide()) {
+			set({ enabled });
+			return;
+		}
 		try {
 			storage()?.setItem(harnessAutoUpdateStorageKey, enabled ? "true" : "false");
 		} catch {

@@ -308,7 +308,7 @@ describe("ArchiveOnMergeNotice", () => {
 		const user = userEvent.setup();
 		renderArchiveNotice();
 
-		const dialog = await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
+		const dialog = await screen.findByRole("dialog", { name: "Workers now archive on merge" });
 		expect(dialog).toBeInTheDocument();
 		expect(screen.getByRole("img", { name: /archiving automatically after all of its pull requests merge/i })).toBeInTheDocument();
 		expect(useUiStore.getState().archiveOnMergeNoticeOpen).toBe(true);
@@ -317,11 +317,11 @@ describe("ArchiveOnMergeNotice", () => {
 		expect(overlay).toBeTruthy();
 		fireEvent.pointerDown(overlay!);
 		fireEvent.click(overlay!);
-		expect(screen.getByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Workers now archive on merge" })).toBeInTheDocument();
 		expect(useUiStore.getState().archiveOnMergeNoticeSeen).toBe(false);
 
 		await user.keyboard("{Escape}");
-		expect(screen.getByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Workers now archive on merge" })).toBeInTheDocument();
 		expect(useUiStore.getState().archiveOnMergeNoticeSeen).toBe(false);
 	});
 
@@ -336,7 +336,7 @@ describe("ArchiveOnMergeNotice", () => {
 		mockArchiveOnMerge(true);
 		const first = renderArchiveNotice();
 
-		await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
+		await screen.findByRole("dialog", { name: "Workers now archive on merge" });
 		await waitFor(() => expect(apiClient.GET).toHaveBeenCalledWith("/api/v1/settings", expect.anything()));
 		await act(async () => {
 			await Promise.resolve();
@@ -381,10 +381,10 @@ describe("ArchiveOnMergeNotice", () => {
 		renderArchiveNotice({ withProjectClickNotice: true });
 
 		expect(await screen.findByRole("dialog", { name: "Projects now open their orchestrator" })).toBeInTheDocument();
-		expect(screen.queryByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: "Workers now archive on merge" })).toBeNull();
 
 		await user.click(screen.getByRole("button", { name: "Got it" }));
-		expect(await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeInTheDocument();
+		expect(await screen.findByRole("dialog", { name: "Workers now archive on merge" })).toBeInTheDocument();
 	});
 
 	it("keeps the harness update notice hidden while open and releases it once resolved", async () => {
@@ -403,7 +403,7 @@ describe("ArchiveOnMergeNotice", () => {
 
 		renderArchiveNotice({ withHarnessNotice: true });
 
-		await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
+		await screen.findByRole("dialog", { name: "Workers now archive on merge" });
 		await waitFor(() => expect(apiClient.GET).toHaveBeenCalledWith("/api/v1/agents/{agent}/update-advisory", expect.anything()));
 		expect(screen.queryByRole("region", { name: "Agent updates available" })).toBeNull();
 
@@ -421,7 +421,7 @@ describe("ArchiveOnMergeNotice", () => {
 		await act(async () => {
 			await Promise.resolve();
 		});
-		expect(screen.queryByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: "Workers now archive on merge" })).toBeNull();
 		expect(patch).not.toHaveBeenCalled();
 		expect(captureRendererEventMock).not.toHaveBeenCalledWith("ao.sessions.archive_on_merge_changed", expect.anything());
 	});
@@ -431,8 +431,8 @@ describe("ArchiveOnMergeNotice", () => {
 		const patch = vi.spyOn(apiClient, "PATCH").mockResolvedValue({ data: { archiveOnMerge: false } } as never);
 		renderArchiveNotice();
 
-		await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
-		await user.click(screen.getByRole("button", { name: "Keep sessions open" }));
+		await screen.findByRole("dialog", { name: "Workers now archive on merge" });
+		await user.click(screen.getByRole("button", { name: "Keep workers open" }));
 
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(patch).toHaveBeenCalledWith("/api/v1/settings/archive-on-merge", { body: { enabled: false } });
@@ -445,11 +445,11 @@ describe("ArchiveOnMergeNotice", () => {
 		vi.spyOn(apiClient, "PATCH").mockResolvedValue({ error: { error: { message: "daemon unavailable" } } } as never);
 		renderArchiveNotice();
 
-		await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
-		await user.click(screen.getByRole("button", { name: "Keep sessions open" }));
+		await screen.findByRole("dialog", { name: "Workers now archive on merge" });
+		await user.click(screen.getByRole("button", { name: "Keep workers open" }));
 
 		expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save. Try again.");
-		expect(screen.getByRole("dialog", { name: "Worker sessions now archive on merge" })).toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Workers now archive on merge" })).toBeInTheDocument();
 		expect(useUiStore.getState().archiveOnMergeNoticeSeen).toBe(false);
 		expect(captureRendererEventMock).not.toHaveBeenCalledWith("ao.sessions.archive_on_merge_changed", expect.anything());
 	});
@@ -467,7 +467,7 @@ describe("ArchiveOnMergeNotice", () => {
 
 		try {
 			renderArchiveNotice();
-			await screen.findByRole("dialog", { name: "Worker sessions now archive on merge" });
+			await screen.findByRole("dialog", { name: "Workers now archive on merge" });
 			await user.click(screen.getByRole("button", { name: "Got it" }));
 
 			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

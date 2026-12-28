@@ -218,6 +218,8 @@ var safeErrorCodes = map[string]struct{}{
 	"INTERNAL_ERROR":                            {},
 	"MEMORY_UNSUPPORTED":                        {},
 	"MODEL_DISCOVERY_UNAVAILABLE":               {},
+	"MODEL_EFFORT_PROBE_FAILED":                 {},
+	"MODEL_EFFORT_PROBE_UNAVAILABLE":            {},
 	"NOT_IMPLEMENTED":                           {},
 	"PRICEBOOK_WRITE_FAILED":                    {}, // Fork: usage seam (FORK.md), forkusage write failures
 	"PROJECTS_LIST_FAILED":                      {},
