@@ -693,6 +693,7 @@ function Timeline({
 		setRoomKeyboard({ at: sentAt, keyboard: closing ? 0 : keyboardRoom() });
 		if (closing) roomLift.hold();
 		else roomLift.release();
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28, kept as upstream wrote it
 	}, [sentAt, sentClosesKeyboard, keyboardMoving, keyboardOpening, roomKeyboard]);
 	// Only while the turn is the newest row: room above a later row would be a gap.
 	// The message's row is measured from its first frame (so it is not redrawn

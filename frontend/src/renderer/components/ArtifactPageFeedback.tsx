@@ -69,6 +69,7 @@ export function ArtifactPageFeedback({
 		if (feedbackRequestKey === undefined) return;
 		if (!noFeedback) begin({ path, side: "file", surface: "focused" });
 		onFeedbackRequestConsumed?.(feedbackRequestKey);
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28, kept as upstream wrote it
 	}, [feedbackRequestKey, onFeedbackRequestConsumed, path]);
 	const feedbackLabel = t("files.addFeedback");
 	useLayoutEffect(() => {

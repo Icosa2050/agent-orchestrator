@@ -1061,3 +1061,9 @@ Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
   reports the project unavailable, never a Cloud sign-in. Perplexity's
   stop-commands tests skip where the OS hides other processes' environments
   (macOS 27): there the feature cannot find its commands (upstream issue).
+- **Hooks lint ratchet**: the fork's `hooks-lint` compares a PR with fork main,
+  so upstream code that carries exhaustive-deps findings (accepted upstream)
+  counts as new. Nine such lines carry
+  `oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28`
+  above their dependency arrays; no hook was changed. Drop a comment when
+  upstream fixes its line.

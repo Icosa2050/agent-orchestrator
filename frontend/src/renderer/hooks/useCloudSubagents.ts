@@ -105,6 +105,7 @@ export function useCloudSubagents(
 				});
 				const snapshot = useMemo(
 					() => id && query.data ? toSnapshot({ ...session, id, provider: agent ?? session.provider }, query.data) : undefined,
+					// oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28, kept as upstream wrote it
 					[agent, id, query.data, session],
 				);
 				useCloudSubagentStarts(session, snapshot?.items);

@@ -733,6 +733,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 	);
 	const handleResumeAgent = useCallback(() => {
 		void commands.resumeAgent().catch(() => {});
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28, kept as upstream wrote it
 	}, [commands.resumeAgent]);
 	const runGoalCommand = async (text: string, withExtras: boolean): Promise<boolean> => {
 		const command = routesGoalCommands ? /^\/goal(?:\s+|$)/i.exec(text) : null;
