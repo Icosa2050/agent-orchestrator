@@ -37,7 +37,31 @@ func startCommand(t *testing.T, folder string) (stopped func(time.Duration) bool
 	}
 }
 
+// skipWithoutProcessEnviron skips where the OS hides other processes'
+// environments (macOS 27 returns none from kern.procargs2), which these
+// commands need to find their folder.
+func skipWithoutProcessEnviron(t *testing.T) {
+	t.Helper()
+	cmd := exec.Command("sleep", "5")
+	cmd.Env = append(os.Environ(), "PERPLEXITY_TASK_ID=probe")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	processes, err := localProcesses()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range processes {
+		if item.pid == cmd.Process.Pid && slices.Contains(item.environ, "PERPLEXITY_TASK_ID=probe") {
+			return
+		}
+	}
+	t.Skip("this OS does not show other processes' environments")
+}
+
 func TestStopSessionCommandsEndsOnlyItsFoldersCommands(t *testing.T) {
+	skipWithoutProcessEnviron(t)
 	t.Setenv(homeEnv, t.TempDir())
 	workspace := t.TempDir()
 	ours, other := startCommand(t, workspace), startCommand(t, t.TempDir())
@@ -53,6 +77,7 @@ func TestStopSessionCommandsEndsOnlyItsFoldersCommands(t *testing.T) {
 }
 
 func TestStopSessionCommandsLeavesASharedFolderAlone(t *testing.T) {
+	skipWithoutProcessEnviron(t)
 	home, workspace := t.TempDir(), t.TempDir()
 	t.Setenv(homeEnv, home)
 	live := filepath.Join(home, ".perplexity", "computer", "runtime", "prod", "live")

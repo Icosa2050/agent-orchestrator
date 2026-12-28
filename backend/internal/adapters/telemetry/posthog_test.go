@@ -834,7 +834,7 @@ func TestOfficialBuildStampAndReleaseChannels(t *testing.T) {
 }
 
 func TestEmitAndCloseDoNotWaitOnABlockedLifetimeSessionsRead(t *testing.T) {
-	sink, err := NewPostHogSink(t.TempDir(), "phc_test", "https://us.i.posthog.com", "", "", roundTripClient(func(req *http.Request) (*http.Response, error) {
+	sink, err := newConsentedPostHogSink(t, t.TempDir(), "phc_test", "https://us.i.posthog.com", "", "", roundTripClient(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}, nil
 	}), nil)
 	if err != nil {

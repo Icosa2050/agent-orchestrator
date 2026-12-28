@@ -1191,7 +1191,7 @@ func TestReviewerCommandsRefuseHostWhenBoundToWorker(t *testing.T) {
 			deps := aliveDeps()
 			deps.In = strings.NewReader(tc.stdin)
 			_, _, err := executeCLI(t, deps, tc.args...)
-			if err == nil || !strings.Contains(err.Error(), "--host is refused") {
+			if err == nil || (!strings.Contains(err.Error(), "--host is refused") && !strings.Contains(err.Error(), "cannot run against a remote host")) { // Fork: --host is read-only
 				t.Fatalf("err = %v, want --host refusal", err)
 			}
 		})

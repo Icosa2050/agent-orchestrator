@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SavedRemoteHost } from "../lib/saved-remote-hosts";
 
 const remoteGet = vi.hoisted(() => vi.fn());
 vi.mock("../lib/host-clients", async (importOriginal) => ({
@@ -39,7 +40,7 @@ describe("fork: automatic agent updates are opt-in", () => {
 
 	it("an update started here is never pushed to a connected remote host", async () => {
 		const { syncHarnessUpdateToHosts } = await import("../hooks/useHarnessUpdates");
-		const host = { hostId: "host-studio", label: "Studio", status: "connected" } as Parameters<typeof syncHarnessUpdateToHosts>[2][number];
+		const host = { hostId: "host-studio", label: "Studio", status: "connected" } as SavedRemoteHost;
 		await expect(syncHarnessUpdateToHosts(new QueryClient(), "claude-code", [host])).resolves.toEqual([]);
 		expect(remoteGet).not.toHaveBeenCalled();
 	});

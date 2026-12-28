@@ -64,8 +64,7 @@ Starting work:
 - Use the agent or model the user named (`--agent`, `--model`). If it fails, tell them and ask; never substitute another, since access and cost differ.
 - Ask for a file only when the user wants one or needs it to decide, and tell the worker which. Use `--output artifact` when files are the only deliverable; for a PR plus a file, leave the flag out and have the worker register the file. One registered entry file per deliverable.
 - To pass files between workers, give a temp path if both can reach it; otherwise pass on the findings themselves.
-{{if not .Cloud}}- Before starting several workers or one long task, run `ao cloud advise --json --workers <N>`. Start the work either way. Only if it returns `"recommend": true`, also run `ao cloud suggest`. Never move sessions yourself or ask again after a dismissal (commands/cloud.md).
-{{end}}
+
 While it runs:
 - Keep track of each worker's output, PR, CI and reviews. When work depends on another worker, or the user wants to hear about something, set `ao follow-up watch` in the same turn.
 - Talk to workers only with `ao send`, never through their terminals. Answer a blocked worker from what you know; ask the user only when you can't.

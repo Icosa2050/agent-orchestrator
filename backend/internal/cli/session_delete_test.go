@@ -416,94 +416,9 @@ func TestSessionDelete_DeleteArtifactsClosesTheLinks(t *testing.T) {
 	})
 }
 
-func TestSessionDelete_DeleteArtifactsOnAnotherMachine(t *testing.T) {
-	for name, tc := range map[string]struct {
-		localRecord, localEmpty, localDown, remoteRefuses, want bool
-	}{
-		"published from this computer":           {localRecord: true, want: true},
-		"nothing published":                      {},
-		"no app or links on this computer":       {localDown: true},
-		"no app, and every link here closed":     {localEmpty: true, localDown: true},
-		"that machine cannot list its links":     {remoteRefuses: true, want: true},
-		"this computer's links cannot be listed": {localRecord: true, localDown: true, want: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newCloudFake(t)
-			serveShares(f)
-			daemon := newShareDaemon(t)
-			t.Setenv("AO_SESSION_ID", "")
-			deleted := false
-			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				switch r.Method + " " + r.URL.Path {
-				case "GET /api/v1/identity":
-					_, _ = io.WriteString(w, `{"hostId":"h_b","apiVersion":1}`)
-				case "GET /api/v1/share-links":
-					if tc.remoteRefuses {
-						w.WriteHeader(http.StatusForbidden)
-					}
-					_, _ = io.WriteString(w, `{"records":{}}`)
-				case "GET /api/v1/sessions/w1":
-					_, _ = io.WriteString(w, `{"session":`+sessionJSON("w1", "demo", "worker", "terminated", true)+`}`)
-				case "DELETE /api/v1/sessions/w1":
-					deleted = true
-					_, _ = io.WriteString(w, `{"ok":true,"sessionId":"w1"}`)
-				default:
-					http.NotFound(w, r)
-				}
-			}))
-			t.Cleanup(remote.Close)
-			login, err := readCLILogin()
-			if err != nil {
-				t.Fatal(err)
-			}
-			login.Hosts = []accountHost{{HostID: "h_b", Label: "box", URL: remote.URL, Token: "tok-b"}}
-			if err := writeCLILogin(login); err != nil {
-				t.Fatal(err)
-			}
-			if tc.localRecord {
-				daemon.records[sessionartifacts.ShareRecordKey(f.url, "host:h_b/w1", "report.md")] = json.RawMessage(`{"shareId":"theirs","url":"https://share.example/v/theirs"}`)
-				saved, err := json.Marshal(daemon.records)
-				if err == nil {
-					err = os.WriteFile(shareLinksPath(t), saved, 0o600)
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.localEmpty {
-				if err := os.WriteFile(shareLinksPath(t), []byte(`{}`), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.localDown {
-				if err := os.Remove(os.Getenv("AO_RUN_FILE")); err != nil {
-					t.Fatal(err)
-				}
-			}
-			_, _, err = executeCLI(t, (&fakeClock{}).deps(), "session", "delete", "w1", "-y", "--delete-artifacts", "--host", "box")
-			if (err != nil) != tc.want || deleted == tc.want {
-				t.Fatalf("err = %v, deleted = %v; want refused = %v", err, deleted, tc.want)
-			}
-			if tc.want {
-				wantOutput(t, err.Error()+"\n"+hintFor(err), "was not deleted", "delete without `--delete-artifacts`, which keeps the files")
-			}
-		})
-	}
-}
-
 type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
-
-func shareLinksPath(t *testing.T) string {
-	t.Helper()
-	dir := os.Getenv("AO_DATA_DIR")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return dir + "/" + sessionartifacts.ShareLinksFile
-}
 
 func TestSessionDelete_KeepAndDeleteArtifactsConflict(t *testing.T) {
 	cfg := setConfigEnv(t)

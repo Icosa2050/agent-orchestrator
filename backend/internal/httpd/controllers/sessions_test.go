@@ -1383,7 +1383,7 @@ func TestSessionsAPI_SendReceiptCarriesTheLinkAndTheDeliveryState(t *testing.T) 
 	body, status, _ := doRequest(t, srv, "POST", "/api/v1/sessions/ao-1/send", `{"message":"go","senderSessionId":"ao-2"}`)
 	var got controllers.SendSessionMessageResponse
 	mustJSON(t, body, &got)
-	if status != http.StatusOK || got.URL != "https://orchestrator.inc/open/session/ao/ao-1?host=h_1" || got.Delivery != "dispatched" {
+	if status != http.StatusOK || got.URL != "icosa-orchestrator://sessions/ao/ao-1?host=h_1" /* Fork: local session links (TestForkSessionLinkURLIsLocal) */ || got.Delivery != "dispatched" {
 		t.Fatalf("send = %d %s, want both the session link and delivery dispatched", status, body)
 	}
 }
