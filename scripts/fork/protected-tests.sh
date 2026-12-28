@@ -129,6 +129,7 @@ backend_tests='
 ./internal/integration ^TestForkArchiveOnMergeSwitchAgainstRealGit$ 1
 ./internal/httpd ^TestForkLANLendAndMoveKeepTheLANRule$ 1
 ./internal/httpd ^TestForkLANRefusesCloudSpawns$ 1
+./internal/adapters/runtime/runtimeselect ^TestForkTmuxPanePIDsNeedATmuxParent$ 1
 ./internal/cli ^TestForkUpdate 2
 ./internal/httpd ^TestForkMoveDisabled 3
 ./internal/cli ^TestForkMoveDisabled 2

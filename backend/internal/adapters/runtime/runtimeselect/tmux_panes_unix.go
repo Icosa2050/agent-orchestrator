@@ -19,7 +19,7 @@ import (
 func StopTmuxPanes(ctx context.Context, dataDir string, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := process.CommandContext(ctx, "ps", "-axww", "-o", "pid=,pgid=,args=").Output()
+	out, err := process.CommandContext(ctx, "ps", "-axww", "-o", "pid=,ppid=,pgid=,args=").Output()
 	if err != nil {
 		log.Warn("could not look for sessions left in tmux", "err", err)
 		return
@@ -41,10 +41,17 @@ func StopTmuxPanes(ctx context.Context, dataDir string, log *slog.Logger) {
 }
 
 func tmuxPanePIDs(ps, dataDir string) []int {
+	tmux := map[string]bool{}
+	for line := range strings.Lines(ps) {
+		if fields := strings.Fields(line); len(fields) >= 4 && strings.HasPrefix(filepath.Base(fields[3]), "tmux") {
+			tmux[fields[0]] = true
+		}
+	}
 	var pids []int
 	for line := range strings.Lines(ps) {
 		fields := strings.Fields(line)
-		if len(fields) < 6 || fields[0] != fields[1] || fields[3] != "-c" || fields[4] != "cd" || !strings.Contains(line, "' || exit; ") {
+		// Fork: tmux seam (FORK.md): only a pane whose parent is a tmux server.
+		if len(fields) < 7 || !tmux[fields[1]] || fields[0] != fields[2] || fields[4] != "-c" || fields[5] != "cd" || !strings.Contains(line, "' || exit; ") {
 			continue
 		}
 		if !strings.Contains(line, " -c cd '"+dataDir+"/") &&

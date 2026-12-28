@@ -1067,3 +1067,10 @@ Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
   `oxlint-disable-next-line react-hooks/exhaustive-deps -- Fork: upstream code from sync 2026-12-28`
   above their dependency arrays; no hook was changed. Drop a comment when
   upstream fixes its line.
+- **tmux seam** (`Fork: tmux seam`): `runtimeselect.tmuxPanePIDs` (the start-up cleanup of
+  panes an older tmux build left) stops only a process group whose parent is a
+  tmux server, so a build or shell that merely runs in an AO worktree is never
+  killed. Guarded by `TestForkTmuxPanePIDsNeedATmuxParent`. Keep it until
+  upstream checks pane ownership itself, then drop it. Not fixed: an
+  inconclusive cleanup (ps fails) leaves a legacy tmux handle treated as
+  exited; no fleet host runs tmux, so check that before updating a host.
