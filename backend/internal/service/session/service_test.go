@@ -499,11 +499,6 @@ func (f *fakeStore) RemoveSessionArtifact(_ context.Context, id domain.SessionID
 	return nil
 }
 
-func (f *fakeStore) ClearSessionArtifacts(_ context.Context, id domain.SessionID) error {
-	delete(f.artifacts, id)
-	return nil
-}
-
 func (f *fakeStore) GetSessionByClientRequestID(_ context.Context, id string) (domain.SessionRecord, bool, error) {
 	for _, rec := range f.sessions {
 		if id != "" && rec.ClientRequestID == id {
@@ -6248,7 +6243,7 @@ func TestToSessionWithFactsRemapsTransferredAliasReviewRuns(t *testing.T) {
 		CreatedAt: rec.UpdatedAt,
 	}}
 
-	sess, err := (&Service{store: st, clock: func() time.Time { return rec.UpdatedAt.Add(2 * time.Minute) }}).toSessionWithFacts(context.Background(), rec, st.prFacts[rec.ID], st.reviewRuns[rec.ID], false, nil, domain.SessionCleanupRecord{})
+	sess, err := (&Service{store: st, clock: func() time.Time { return rec.UpdatedAt.Add(2 * time.Minute) }}).toSessionWithFacts(context.Background(), rec, st.prFacts[rec.ID], st.reviewRuns[rec.ID], false, nil, domain.SessionCleanupRecord{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -6306,7 +6301,7 @@ func TestToSessionWithFactsCanonicalAliasRunSupersedesOlderAliasRun(t *testing.T
 		},
 	}
 
-	sess, err := (&Service{store: st, clock: func() time.Time { return rec.UpdatedAt.Add(2 * time.Minute) }}).toSessionWithFacts(context.Background(), rec, st.prFacts[rec.ID], st.reviewRuns[rec.ID], false, nil, domain.SessionCleanupRecord{})
+	sess, err := (&Service{store: st, clock: func() time.Time { return rec.UpdatedAt.Add(2 * time.Minute) }}).toSessionWithFacts(context.Background(), rec, st.prFacts[rec.ID], st.reviewRuns[rec.ID], false, nil, domain.SessionCleanupRecord{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -7086,5 +7081,20 @@ func TestResumeAgentShowsImportVersionMessage(t *testing.T) {
 	var apiErr *apierr.Error
 	if !errors.As(err, &apiErr) || apiErr.Code != "SESSION_IMPORT_RESUME_FAILED" || apiErr.Message != versionErr.Message {
 		t.Fatalf("err = %#v, want SESSION_IMPORT_RESUME_FAILED with the version message", err)
+	}
+}
+
+type uncertainFileSender struct{ *fakeCommander }
+
+func (uncertainFileSender) SendWithDeliveryState(context.Context, domain.SessionID, string, *ports.SpawnAttachment, ports.MessageDeliveryOptions) (ports.MessageDeliveryState, error) {
+	return "", sessionmanager.ErrDeliveryUnconfirmed
+}
+
+func TestFileSendUnconfirmedPreservesHandle(t *testing.T) {
+	svc := &Service{manager: uncertainFileSender{&fakeCommander{}}}
+	_, err := svc.SendWithDeliveryState(t.Context(), "mer-1", "check", nil, ports.MessageDeliveryOptions{ClientMessageID: "orbit"})
+	var api *apierr.Error
+	if !errors.As(err, &api) || api.Code != "SESSION_DELIVERY_UNCONFIRMED" || !strings.Contains(api.Message, "orbit") || strings.Contains(api.Message, "was written") {
+		t.Fatalf("delivery failure: %v", err)
 	}
 }

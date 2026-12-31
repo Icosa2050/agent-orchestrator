@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -847,5 +848,33 @@ func TestSendLeavesAnOutsideSlashCommandBare(t *testing.T) {
 	}
 	if want := (sendAPIRequest{Message: "/compact", SenderName: "ao send", UserAuthored: true}); req != want {
 		t.Fatalf("request = %+v, want %+v", req, want)
+	}
+}
+
+func TestSendFilesRefusesUnsupportedAndInvalidFiles(t *testing.T) {
+	clearCallerEnv(t)
+	cfg := setConfigEnv(t)
+	srv, capture := sendServer(t, http.StatusBadRequest, `{"code":"INVALID_JSON","message":"Invalid JSON body"}`)
+	writeRunFileFor(t, cfg, srv)
+	// Fork: macOS keeps temp dirs behind the /var symlink, which openFile refuses (upstream bug).
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := dir + "/test.svg"
+	if err := os.WriteFile(file, []byte("<svg/>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--attach", file}, {"--attach", t.TempDir()}, {"--attach", file, "--recover-only", "--steer", "--client-message-id", "abc"}, strings.Fields(strings.Repeat("--attach x ", 9))} {
+		if _, _, err := executeCLI(t, Deps{ProcessAlive: func(int) bool { return true }}, append([]string{"send", "demo-1", "hello"}, args...)...); ExitCode(err) != 2 || capture.path != "" {
+			t.Fatalf("invalid files sent: %v %v", args, err)
+		}
+	}
+	if err := os.WriteFile(file+".txt", []byte("sample"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = executeCLI(t, Deps{ProcessAlive: func(int) bool { return true }}, "send", "demo-1", "hello", "--attach", file+".txt")
+	if err == nil || !strings.Contains(err.Error(), "not supported yet") || !strings.HasPrefix(capture.body, "--") {
+		t.Fatalf("old daemon: %q, %v", capture.body, err)
 	}
 }

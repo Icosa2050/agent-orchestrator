@@ -67,7 +67,7 @@ func (s forkMoveSessions) HostMove(domain.SessionID) (sessionsvc.HostMoveStatus,
 	s.hit("HostMove")
 	return sessionsvc.HostMoveStatus{}, false
 }
-func (s forkMoveSessions) CancelHostMove(context.Context, domain.SessionID) error {
+func (s forkMoveSessions) CancelHostMove(context.Context, domain.SessionID, string) error {
 	s.hit("CancelHostMove")
 	return nil
 }

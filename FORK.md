@@ -1075,3 +1075,47 @@ Pass 1 merges upstream `1361e9ec35` (tmux removal, inclusive; 343 commits,
   upstream checks pane ownership itself, then drop it. Not fixed: an
   inconclusive cleanup (ps fails) leaves a legacy tmux handle treated as
   exited; no fleet host runs tmux, so check that before updating a host.
+
+## Sync 2026-12-28 pass 2 additions
+
+Pass 2 merges upstream `1361e9ec35..c0721ebf09` (293 commits, 38 conflicts).
+
+- **`--host` stays a saved remote (upstream #12706, #12827).** Upstream sends
+  `--host` to a daemon whose run file says `hosted` (an Orchestrator Cloud
+  sandbox), adds `spawn --host` and Cloud-session commands (`ao secrets`,
+  `ao worker`, `ao repo-request`). The fork's root `--host` still selects a
+  saved remote (read-only) and never sets upstream's account target, so a
+  hosted run file changes nothing; the loopback daemon refuses `X-AO-Host`
+  anyway. Upstream's account-`--host` send, claim-pr and switch tests are
+  removed. `TestForkHostedRunFileKeepsHostOffTheDaemon` (protected).
+- **Manual hosts without an account (#14).** Upstream's `remotes:connect`
+  now requires an account; the fork keeps `getAccountId()` there and in its
+  offline branch. The new `remotes:rename` (#13058, #12633) returns false for
+  a manual pairing before any account or Cloud call, so the renderer renames
+  it locally with `remotes:update`. Covered by the signed-out case in
+  `remotes-main.test.ts`.
+- **Loopback Host guard (upstream #8981)** wraps only the loopback listener;
+  the LAN listener (port 3011, LAN IP or MagicDNS Host) gets the bare router.
+  Upstream's `TestServerRejectsForeignHostOnLoopbackOnly` is protected.
+- **Superseded CI runs (#47)** sit in front of upstream's new `pkg/githubci`
+  rules: `latestCheckRuns` flags them, and `forkDropSupersededCancelled`
+  drops the cancelled checks of a replaced run after the newest run per job
+  is chosen.
+- **Usage.** The fork's Limits table keeps its own view; OpenCode Go
+  accounts (#11848) get a harness avatar and sort last.
+- `send --attach` refuses a file behind a symlinked folder (upstream
+  `openFile`), which on macOS includes `$TMPDIR` and `/tmp`. Upstream code is
+  unchanged; its test uses a resolved temp folder.
+- **Design lint is blocking (upstream `24ef955`).** Fork-only files that were
+  on fork main while the lint was warn-only (the fleet Limits table and limit
+  history, the approval-gate UI, `UsageView.tsx`, `CloudUsageLimits.tsx`) are
+  in `design-lint-baseline.json` at their counts, through upstream's
+  `--rebaseline` rule for code that predates the blocking lint. The counts can
+  only go down from here.
+- Upstream removed the project-click notice (#13066); its protected
+  keep-closed check moved to `ArchiveOnMergeNotice.test.tsx`.
+- **Image pasted right after typing (composer).** `ChatComposer.attachFiles`
+  reserves the inline chip only beside prose it has read, but the editor
+  publishes typing a frame later, so a fast paste lost its chip (fork main and
+  upstream alike). The fork flushes the pending snapshot first (`Fork:`
+  comment). Drop it once upstream fixes this.
