@@ -747,6 +747,20 @@ not the lending Mac's host ID is refused with `COMPUTER_USE_TARGET_CHANGED`
 before anything is sent; an empty target and the lender's own host ID pass.
 `TestForkLentCallChecksTheChatTarget` (protected). An upstream fix candidate.
 
+## A full prompt journal keeps the agent running
+
+Upstream's chat host stopped the agent mid-turn once one turn's provider
+output passed the 256 MiB ACP prompt journal (a Claude worker reading about
+160 pictures in one turn; each picture is journaled three times). The fork
+keeps the agent running (`persistenthost/acp_journal.go`, `acp_relay.go`
+`providerFrame` and `replayOverflowResultTo`, `host.go` `handle`): the journal
+stays full until its next reset, frames past it are relayed unjournaled
+(delivered live, or held in the bounded detached buffer), and a reattach
+writes the turn's result after that buffer. A later replay of that turn lacks
+the frames past the limit. Tests: `TestACPHostKeepsProviderRunningWhenPromptJournalIsFull`,
+`TestACPHostReplaysTurnResultAfterFramesPastFullJournal`,
+`TestACPRelayRelaysFramesAFullJournalCannotHold`. An upstream fix candidate.
+
 ## Move disabled
 
 Upstream's session move between computers (#11233) and project move are
