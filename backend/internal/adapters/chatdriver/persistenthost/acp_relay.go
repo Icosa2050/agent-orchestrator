@@ -272,11 +272,21 @@ func (r *acpRelay) replayTo(ctx context.Context, dst io.Writer) error {
 			return err
 		}
 	}
-	if len(r.promptResult) > 0 {
+	if len(r.promptResult) > 0 && !r.promptJournal.full {
 		_, err := dst.Write(r.promptResult)
 		return err
 	}
 	return nil
+}
+
+// replayOverflowResultTo writes the turn's result after the frames a full
+// journal left to the host's detached buffer, so it never precedes them.
+func (r *acpRelay) replayOverflowResultTo(dst io.Writer) error {
+	if len(r.promptResult) == 0 || !r.promptJournal.full {
+		return nil
+	}
+	_, err := dst.Write(r.promptResult)
+	return err
 }
 
 func (r *acpRelay) replayInteractionCommand(
@@ -516,6 +526,9 @@ func (r *acpRelay) providerFrame(
 			injectMeta(envelope, ACPEventIDMetaKey, eventID)
 			rewritten := marshalFrame(envelope, frame)
 			span, err := r.promptJournal.append(ctx, rewritten)
+			if errors.Is(err, errACPJournalFull) {
+				return rewritten, false, nil
+			}
 			if err != nil {
 				return nil, false, err
 			}

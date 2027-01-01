@@ -8,7 +8,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
-const maxACPJournalBytes int64 = 256 << 20
+var maxACPJournalBytes int64 = 256 << 20
 
 var errACPJournalFull = errors.New("persistent ACP prompt journal is full")
 
@@ -20,6 +20,7 @@ type acpPromptJournal struct {
 	path string
 	file *os.File
 	size int64
+	full bool
 }
 
 type acpJournalSpan struct {
@@ -46,7 +47,8 @@ func (j *acpPromptJournal) append(ctx context.Context, frame []byte) (acpJournal
 	if err := ctx.Err(); err != nil {
 		return acpJournalSpan{}, err
 	}
-	if int64(len(frame)) > maxACPJournalBytes-j.size {
+	if j.full || int64(len(frame)) > maxACPJournalBytes-j.size {
+		j.full = true
 		return acpJournalSpan{}, errors.Errorf("%w: limit=%d", errACPJournalFull, maxACPJournalBytes)
 	}
 	span := acpJournalSpan{offset: j.size, length: int64(len(frame))}
@@ -79,6 +81,7 @@ func (j *acpPromptJournal) reset(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	j.full = false
 	if j.size == 0 {
 		return nil
 	}
