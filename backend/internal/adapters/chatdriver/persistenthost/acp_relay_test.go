@@ -381,6 +381,67 @@ func TestACPRelayDeduplicatesSessionCancelAcrossAttachments(t *testing.T) {
 	}
 }
 
+func TestACPRelayRelaysFramesAFullJournalCannotHold(t *testing.T) {
+	setACPJournalLimit(t, 600)
+	relay := newTestACPRelay(t)
+	promptID := frameID(t, relayClientFrame(t, relay, []byte(`{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"session-live","prompt":[]}}`+"\n"), 1))
+	if _, journaled := relayProviderFrame(t, relay, acpTextUpdate("journaled"), 1, true); !journaled {
+		t.Fatal("first update was not journaled")
+	}
+	big, journaled := relayProviderFrame(t, relay, acpTextUpdate(strings.Repeat("x", 600)), 1, true)
+	if journaled || !strings.Contains(string(big), ACPEventIDMetaKey) {
+		t.Fatalf("update past the limit = journaled:%v frame:%s", journaled, big)
+	}
+	small, journaled := relayProviderFrame(t, relay, acpTextUpdate("small"), 1, true)
+	if journaled || !strings.Contains(string(small), "small") {
+		t.Fatalf("smaller update after the limit = journaled:%v frame:%s", journaled, small)
+	}
+	detached, journaled := relayProviderFrame(t, relay, acpTextUpdate("detached"), 1, false)
+	if journaled || !strings.Contains(string(detached), "detached") {
+		t.Fatalf("detached update after the limit = journaled:%v frame:%s", journaled, detached)
+	}
+	result, journaled := relayProviderFrame(t, relay, []byte(`{"jsonrpc":"2.0","id":`+promptID+`,"result":{"stopReason":"end_turn"}}`+"\n"), 1, false)
+	if len(result) != 0 || !journaled {
+		t.Fatalf("detached result = journaled:%v frame:%s", journaled, result)
+	}
+	if replay := relayReplayFrames(t, relay); len(replay) != 1 || !strings.Contains(string(replay[0]), "journaled") {
+		t.Fatalf("replay = %q, want only the journaled update", replay)
+	}
+	var tail bytes.Buffer
+	if err := relay.replayOverflowResultTo(&tail); err != nil || !strings.Contains(tail.String(), ACPPromptResultMethod) {
+		t.Fatalf("overflow result = %q, %v", tail.String(), err)
+	}
+
+	ack, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "method": ACPPromptAckMethod,
+		"params": map[string]string{"eventId": relay.snapshot().PendingResultEventID},
+	})
+	relayClientFrame(t, relay, append(ack, '\n'), 2)
+	nextID := frameID(t, relayClientFrame(t, relay, []byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session-live","prompt":[]}}`+"\n"), 2))
+	if _, journaled := relayProviderFrame(t, relay, acpTextUpdate("next turn"), 2, true); !journaled {
+		t.Fatal("next turn's update was not journaled")
+	}
+	relayProviderFrame(t, relay, []byte(`{"jsonrpc":"2.0","id":`+nextID+`,"result":{"stopReason":"end_turn"}}`+"\n"), 2, true)
+	if replay := relayReplayFrames(t, relay); len(replay) != 2 || !strings.Contains(string(replay[1]), ACPPromptResultMethod) {
+		t.Fatalf("next turn replay = %q", replay)
+	}
+	tail.Reset()
+	if err := relay.replayOverflowResultTo(&tail); err != nil || tail.Len() != 0 {
+		t.Fatalf("next turn overflow result = %q, %v", tail.String(), err)
+	}
+}
+
+func setACPJournalLimit(t *testing.T, limit int64) {
+	t.Helper()
+	previous := maxACPJournalBytes
+	maxACPJournalBytes = limit
+	t.Cleanup(func() { maxACPJournalBytes = previous })
+}
+
+func acpTextUpdate(text string) []byte {
+	return []byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-live","update":{"agent_message_chunk":{"content":{"type":"text","text":"` + text + `"}}}}}` + "\n")
+}
+
 func newTestACPRelay(t *testing.T) *acpRelay {
 	t.Helper()
 	relay, err := newACPRelay(context.Background(), filepath.Join(t.TempDir(), "prompt.journal"))

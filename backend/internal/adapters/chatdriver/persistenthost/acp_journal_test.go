@@ -47,8 +47,17 @@ func TestACPPromptJournalReplaysResetsAndEnforcesQuota(t *testing.T) {
 	if err := journal.replayTo(context.Background(), &replay, acpJournalSpan{}); err != nil || replay.Len() != 0 {
 		t.Fatalf("reset replay = %q, err=%v", replay.String(), err)
 	}
-	journal.size = maxACPJournalBytes
+	journal.size = maxACPJournalBytes - 4
 	if _, err := journal.append(context.Background(), []byte("overflow\n")); !errors.Is(err, errACPJournalFull) {
 		t.Fatalf("quota error = %v", err)
+	}
+	if _, err := journal.append(context.Background(), []byte("ok\n")); !errors.Is(err, errACPJournalFull) {
+		t.Fatalf("smaller frame after the quota = %v, want refused until reset", err)
+	}
+	if err := journal.reset(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := journal.append(context.Background(), []byte("ok\n")); err != nil {
+		t.Fatalf("append after reset = %v", err)
 	}
 }

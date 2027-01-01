@@ -1045,6 +1045,9 @@ func (h *host) handle(conn net.Conn) {
 			}
 		}
 	}
+	if writeErr == nil && h.acp != nil {
+		writeErr = h.acp.replayOverflowResultTo(conn)
+	}
 	if writeErr == nil {
 		h.detached = h.detached[:0]
 		h.detachedBytes = 0

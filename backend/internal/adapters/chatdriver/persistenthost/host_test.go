@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -129,6 +130,13 @@ func runACPProviderHelper() {
 		case "session/new":
 			_, _ = fmt.Fprintf(os.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"acp-session-live"}}`+"\n", frame.ID)
 		case "session/prompt":
+			if n, _ := strconv.Atoi(os.Getenv("AO_CHAT_HOST_ACP_FLOOD")); n > 0 {
+				for i := range n {
+					_, _ = fmt.Fprintf(os.Stdout, `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-session-live","update":{"agent_message_chunk":{"content":{"type":"text","text":"flood-%02d-%s"}}}}}`+"\n", i, strings.Repeat("x", 1024))
+				}
+				_, _ = fmt.Fprintf(os.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn","providerPid":%d}}`+"\n", frame.ID, os.Getpid())
+				continue
+			}
 			_, _ = fmt.Fprintln(os.Stdout, `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"acp-session-live","update":{"agent_message_chunk":{"content":{"type":"text","text":"before restart"}}}}}`)
 			if os.Getenv("AO_CHAT_HOST_ACP_PERMISSION") == "1" {
 				parkedPromptID = append(json.RawMessage(nil), frame.ID...)
@@ -284,6 +292,126 @@ func TestACPHostPreservesPromptCorrelationAndJournal(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestACPHostKeepsProviderRunningWhenPromptJournalIsFull(t *testing.T) {
+	setACPJournalLimit(t, 4<<10)
+	dataDir := t.TempDir()
+	cfg := Config{
+		SessionID: "acp-journal-full", DataDir: dataDir, Workdir: t.TempDir(), Protocol: ProtocolACP,
+		Env:  append(os.Environ(), "AO_CHAT_HOST_PROVIDER_HELPER=1", "AO_CHAT_HOST_ACP_HELPER=1", "AO_CHAT_HOST_ACP_FLOOD=16"),
+		Argv: []string{os.Args[0], "-test.run=TestProviderHelper"},
+	}
+	done := make(chan error, 1)
+	go func() { done <- Run(context.Background(), cfg) }()
+	d := awaitDescriptor(t, dataDir, cfg.SessionID)
+	t.Cleanup(func() {
+		_ = Shutdown(context.Background(), dataDir, cfg.SessionID)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+	})
+	transport := awaitAttach(t, d)
+	if err := transport.Stdin.(net.Conn).SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	pid := requestProviderPID(t, transport, 1, "pid")
+	reader := bufio.NewReader(transport.Stdout)
+	sendFrame(t, transport, `{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"acp-session-live","prompt":[]}}`)
+	for i := range 16 {
+		if frame := readFrameOrHostExit(t, reader, done, pid); !bytes.Contains(frame, []byte(fmt.Sprintf("flood-%02d-", i))) {
+			t.Fatalf("update %d = %.120s", i, frame)
+		}
+	}
+	result := readFrameOrHostExit(t, reader, done, pid)
+	if frameID(t, result) != "2" || !bytes.Contains(result, []byte(fmt.Sprintf(`"providerPid":%d`, pid))) {
+		t.Fatalf("prompt result = %s", result)
+	}
+	if got := requestProviderPID(t, transport, 3, "pid"); got != pid {
+		t.Fatalf("provider pid changed after a full journal: %d -> %d", pid, got)
+	}
+	_ = transport.Stdin.Close()
+}
+
+func readFrameOrHostExit(t *testing.T, reader *bufio.Reader, done <-chan error, providerPID int) []byte {
+	t.Helper()
+	line, err := reader.ReadBytes('\n')
+	if err == nil {
+		return line
+	}
+	select {
+	case runErr := <-done:
+		t.Fatalf("host stopped mid-turn: %v; provider %d alive=%v", runErr, providerPID, processalive.Alive(providerPID))
+	case <-time.After(3 * time.Second):
+		t.Fatalf("read frame: %v", err)
+	}
+	return nil
+}
+
+func TestACPHostReplaysTurnResultAfterFramesPastFullJournal(t *testing.T) {
+	setACPJournalLimit(t, 600)
+	relay := newTestACPRelay(t)
+	stdinReader, stdin := io.Pipe()
+	go func() { _, _ = io.Copy(io.Discard, stdinReader) }()
+	t.Cleanup(func() { _ = stdin.Close() })
+	h := &host{
+		ctx: t.Context(), token: "token", stdin: stdin, acp: relay, clientGeneration: 1,
+		detached: make([][]byte, 0, 8), pendingRequests: make(map[string]*pendingRequest),
+		shutdown: make(chan struct{}),
+	}
+	h.cond = sync.NewCond(&h.mu)
+	promptID := frameID(t, relayClientFrame(t, relay, []byte(`{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"session-live","prompt":[]}}`+"\n"), 1))
+	for _, frame := range [][]byte{
+		acpTextUpdate("journaled"), acpTextUpdate(strings.Repeat("x", 600)), acpTextUpdate("small"),
+		[]byte(`{"jsonrpc":"2.0","id":` + promptID + `,"result":{"stopReason":"end_turn"}}` + "\n"),
+	} {
+		if err := h.receive(frame); err != nil {
+			t.Fatalf("detached host ended the turn: %v", err)
+		}
+	}
+
+	conn, reader := attachTestHost(t, h)
+	for i, want := range []string{"journaled", "xxxx", "small", ACPPromptResultMethod} {
+		if frame := readFrame(t, reader); !strings.Contains(string(frame), want) {
+			t.Fatalf("replay frame %d = %.120s, want %q", i, frame, want)
+		}
+	}
+	_ = conn.Close()
+
+	_, reader = attachTestHost(t, h)
+	for i, want := range []string{"journaled", ACPPromptResultMethod} {
+		if frame := readFrame(t, reader); !strings.Contains(string(frame), want) {
+			t.Fatalf("second replay frame %d = %.120s, want %q", i, frame, want)
+		}
+	}
+}
+
+func attachTestHost(t *testing.T, h *host) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		server, client := net.Pipe()
+		t.Cleanup(func() { _ = client.Close() })
+		_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+		go h.handle(server)
+		if err := json.NewEncoder(client).Encode(hello{Version: ProtocolVersion, Token: h.token, Action: "attach"}); err != nil {
+			t.Fatal(err)
+		}
+		reader := bufio.NewReader(client)
+		var response helloResponse
+		if err := json.Unmarshal(readFrame(t, reader), &response); err != nil {
+			t.Fatal(err)
+		}
+		if response.OK {
+			return client, reader
+		}
+		_ = client.Close()
+		if response.Error != ErrAttached.Error() || time.Now().After(deadline) {
+			t.Fatalf("attach: %s", response.Error)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
